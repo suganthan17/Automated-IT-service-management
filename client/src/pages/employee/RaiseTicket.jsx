@@ -1,843 +1,1094 @@
-
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
 
 import {
-    Sparkles,
-    Bot,
-    ArrowRight,
-    Send,
-    LoaderCircle,
-    Pencil,
-    RotateCcw,
-    ClipboardList,
-    Info
+  Link,
+  useNavigate,
+  useLocation
+} from "react-router-dom";
+
+import {
+  Bot,
+  ArrowRight,
+  Sparkles,
+  Pencil,
+  Send,
+  LoaderCircle,
+  RotateCcw,
+  Info,
+  MapPin
 } from "lucide-react";
 
 import { generateTicketWithAI } from "../../api/aiApi";
 import { createTicket } from "../../api/ticketApi";
+import { getEmployeeProfile } from "../../api/profileApi";
 
-import { TICKET_CATEGORIES } from
-    "../../constants/ticketCategories";
+import { TICKET_CATEGORIES } from "../../constants/ticketCategories";
+
+import WorkstationFields, {
+  emptyWorkstation
+} from "../../components/common/WorkstationFields";
 
 import notify from "../../utils/notify";
 
 const initialForm = {
-    originalIssue: "",
-    summary: "",
-    description: "",
-    category: "",
-    impact: "Individual",
-    urgency: "Medium"
+  originalIssue: "",
+  summary: "",
+  description: "",
+  category: "",
+  impact: "Individual",
+  urgency: "Medium"
 };
 
 const priorityMatrix = {
-    Individual: {
-        Low: "Low",
-        Medium: "Medium",
-        High: "High"
-    },
-    "Multiple Users": {
-        Low: "Medium",
-        Medium: "High",
-        High: "High"
-    },
-    Organization: {
-        Low: "High",
-        Medium: "High",
-        High: "Critical"
-    }
+  Individual: {
+    Low: "Low",
+    Medium: "Medium",
+    High: "High"
+  },
+  "Multiple Users": {
+    Low: "Medium",
+    Medium: "High",
+    High: "High"
+  },
+  Organization: {
+    Low: "High",
+    Medium: "High",
+    High: "Critical"
+  }
 };
+
+const priorityStyles = {
+  Low: "bg-green-50 text-green-700",
+  Medium: "bg-amber-50 text-amber-700",
+  High: "bg-orange-50 text-orange-700",
+  Critical: "bg-red-50 text-red-700"
+};
+
+const inputStyle = `
+  w-full rounded-md border border-zinc-200
+  bg-white px-3 py-2.5 text-[13px]
+  text-zinc-800 outline-none
+  placeholder:text-zinc-400
+  focus:border-sky-500 focus:ring-2
+  focus:ring-sky-100 disabled:bg-zinc-50
+`;
+
+const labelStyle = `
+  mb-1.5 block text-[12px]
+  font-medium text-zinc-700
+`;
+
+const primaryButton = `
+  inline-flex h-9 items-center justify-center
+  gap-2 rounded-md bg-[#0369A1] px-4
+  text-[12px] font-medium text-white
+  hover:bg-[#075985] disabled:opacity-50
+  disabled:cursor-not-allowed
+`;
+
+const secondaryButton = `
+  inline-flex h-9 items-center justify-center
+  gap-2 rounded-md border border-zinc-200
+  bg-white px-3 text-[12px]
+  font-medium text-zinc-600
+  hover:bg-zinc-50 disabled:opacity-50
+`;
 
 const RaiseTicket = () => {
 
-    const navigate = useNavigate();
+  const navigate = useNavigate();
+  const location = useLocation();
 
-    const [form, setForm] = useState(initialForm);
+  const busyRef = useRef(false);
 
-    const [showDetails, setShowDetails] = useState(false);
+  // Ticket form
 
-    const [generating, setGenerating] = useState(false);
+  const [form, setForm] = useState(() => ({
+    ...initialForm,
+    originalIssue: String(
+      location.state?.originalIssue || ""
+    ).slice(0, 3000)
+  }));
 
-    const [submitting, setSubmitting] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
+  const [generated, setGenerated] = useState(false);
 
-    const [generated, setGenerated] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-    const busy = generating || submitting;
+  // Workstation information
 
-    const priority =
-        priorityMatrix[form.impact]?.[form.urgency];
+  const [workstation, setWorkstation] = useState({
+    ...emptyWorkstation
+  });
 
-    const inputStyle = `
-        w-full rounded-lg border
-        border-zinc-200 bg-white
-        px-4 py-3 text-sm text-zinc-800
-        outline-none transition
-        placeholder:text-zinc-400
-        focus:border-sky-500
-        focus:ring-2 focus:ring-sky-100
-        disabled:bg-zinc-50
-    `;
+  const [defaultWorkstation, setDefaultWorkstation] =
+    useState({ ...emptyWorkstation });
 
-    const labelStyle = `
-        mb-2 block text-sm
-        font-medium text-zinc-700
-    `;
+  const [locationLoading, setLocationLoading] =
+    useState(true);
 
-    const priorityStyles = {
-        Low: "bg-green-50 text-green-700",
-        Medium: "bg-amber-50 text-amber-700",
-        High: "bg-orange-50 text-orange-700",
-        Critical: "bg-red-50 text-red-700"
-    };
+  const busy = generating || submitting;
 
-    // Handle input changes
+  // Calculate estimated priority
 
-    const handleChange = (e) => {
+  const priority =
+    priorityMatrix[form.impact]?.[form.urgency];
 
-        const { name, value } = e.target;
+  // Load saved workstation details
 
-        if (name === "originalIssue") {
+  useEffect(() => {
 
-            setForm({
-                ...initialForm,
-                originalIssue: value
-            });
+    let cancelled = false;
 
-            setGenerated(false);
-            setShowDetails(false);
+    const loadWorkstation = async () => {
 
-            return;
+      try {
 
+        const response = await getEmployeeProfile();
+
+        if (cancelled) return;
+
+        const savedWorkstation = {
+          ...emptyWorkstation,
+          ...response.user?.workstation
+        };
+
+        setDefaultWorkstation(savedWorkstation);
+
+        setWorkstation({
+          ...savedWorkstation
+        });
+
+      } catch (error) {
+
+        if (cancelled) return;
+
+        notify.warning(
+          "Workstation unavailable",
+          "Please enter your workstation details manually."
+        );
+
+      } finally {
+
+        if (!cancelled) {
+          setLocationLoading(false);
         }
 
-        setForm((previous) => ({
-            ...previous,
-            [name]: value
-        }));
-
-    };
-
-    // Generate AI ticket details
-
-    const handleGenerate = async () => {
-
-        if (busy) return;
-
-        if (form.originalIssue.trim().length < 10) {
-
-            notify.warning(
-                "More details required",
-                "Please describe your issue."
-            );
-
-            return;
-
-        }
-
-        try {
-
-            setGenerating(true);
-
-            const response = await generateTicketWithAI(
-                form.originalIssue.trim()
-            );
-
-            const details = response.data;
-
-            setForm((previous) => ({
-
-                ...previous,
-
-                summary: details.summary,
-
-                description: details.description,
-
-                category: details.category,
-
-                impact: details.impact,
-
-                urgency: details.urgency
-
-            }));
-
-            setGenerated(true);
-            setShowDetails(true);
-
-            notify.success(
-                "Ticket generated",
-                "Review your ticket details."
-            );
-
-        } catch (error) {
-
-            notify.error(
-                "AI generation failed",
-                error.response?.data?.message ||
-                "Please try again or enter details manually."
-            );
-
-        } finally {
-
-            setGenerating(false);
-
-        }
+      }
 
     };
 
-    // Manual entry fallback
+    loadWorkstation();
 
-    const handleManualEntry = () => {
+    return () => {
+      cancelled = true;
+    };
 
+  }, []);
+
+  // Handle input changes
+
+  const handleChange = (e) => {
+
+    const { name, value } = e.target;
+
+    if (name === "originalIssue") {
+
+      setForm((previous) => ({
+        ...previous,
+        originalIssue: value
+      }));
+
+      // Existing AI-generated details should be reviewed
+      // again if the original issue changes.
+
+      if (generated) {
         setGenerated(false);
+      }
 
-        setForm((previous) => ({
-            ...previous,
-            description:
-                previous.description ||
-                previous.originalIssue
-        }));
+      return;
 
-        setShowDetails(true);
+    }
 
+    setForm((previous) => ({
+      ...previous,
+      [name]: value
+    }));
+
+  };
+
+  // Generate ticket using AI
+
+  const handleGenerate = async () => {
+
+    if (busyRef.current) return;
+
+    if (form.originalIssue.trim().length < 10) {
+
+      notify.warning(
+        "More details required",
+        "Please describe your issue using at least 10 characters."
+      );
+
+      return;
+
+    }
+
+    busyRef.current = true;
+
+    try {
+
+      setGenerating(true);
+
+      const response = await generateTicketWithAI(
+        form.originalIssue.trim()
+      );
+
+      const details = response.data;
+
+      setForm((previous) => ({
+        ...previous,
+
+        summary: details.summary,
+        description: details.description,
+        category: details.category,
+        impact: details.impact,
+        urgency: details.urgency
+      }));
+
+      setGenerated(true);
+      setShowDetails(true);
+
+      notify.success(
+        "Ticket generated",
+        "Review your ticket details."
+      );
+
+    } catch (error) {
+
+      notify.error(
+        "AI generation failed",
+        error.response?.data?.message ||
+          "Please try again or enter details manually."
+      );
+
+    } finally {
+
+      setGenerating(false);
+      busyRef.current = false;
+
+    }
+
+  };
+
+  // Manual ticket creation
+  // Initial issue description is NOT required
+
+  const handleManualEntry = () => {
+
+    if (busyRef.current) return;
+
+    setGenerated(false);
+
+    setForm((previous) => ({
+      ...previous,
+
+      description:
+        previous.description ||
+        previous.originalIssue
+    }));
+
+    setShowDetails(true);
+
+  };
+
+  // Restore saved workstation details
+
+  const handleDefaultLocation = () => {
+
+    setWorkstation({
+      ...defaultWorkstation
+    });
+
+  };
+
+  // Reset form
+
+  const handleReset = () => {
+
+    if (busyRef.current) return;
+
+    setForm({ ...initialForm });
+
+    setGenerated(false);
+    setShowDetails(false);
+
+    setWorkstation({
+      ...defaultWorkstation
+    });
+
+  };
+
+  // Submit ticket
+
+  const handleSubmit = async (e) => {
+
+    e.preventDefault();
+
+    if (
+      busyRef.current ||
+      locationLoading ||
+      !showDetails
+    ) {
+      return;
+    }
+
+    // Validate required ticket fields
+
+    if (
+      !form.summary.trim() ||
+      !form.description.trim() ||
+      !form.category
+    ) {
+
+      notify.warning(
+        "Missing information",
+        "Please complete all required ticket fields."
+      );
+
+      return;
+
+    }
+
+    // Validate classification
+
+    if (
+      !TICKET_CATEGORIES.includes(form.category) ||
+      !priority
+    ) {
+
+      notify.warning(
+        "Invalid ticket details",
+        "Please select a valid category, impact and urgency."
+      );
+
+      return;
+
+    }
+
+    // Validate mandatory workstation fields
+
+    if (
+      !workstation.building?.trim() ||
+      !workstation.floor?.trim() ||
+      !workstation.deskNumber?.trim()
+    ) {
+
+      notify.warning(
+        "Workstation details required",
+        "Enter building, floor and desk number."
+      );
+
+      return;
+
+    }
+
+    // System ID and additional information are optional
+
+    const confirmedWorkstation = {
+      building: workstation.building.trim(),
+
+      floor: workstation.floor.trim(),
+
+      deskNumber: workstation.deskNumber.trim(),
+
+      systemId:
+        workstation.systemId?.trim() || "",
+
+      additionalDetails:
+        workstation.additionalDetails?.trim() || ""
     };
 
-    // Reset form
+    // For manual entry, use the entered description
+    // if the original issue is empty.
 
-    const handleReset = () => {
+    const originalIssue = (
+      form.originalIssue.trim() ||
+      form.description.trim()
+    ).slice(0, 3000);
 
-        setForm({ ...initialForm });
-        setGenerated(false);
-        setShowDetails(false);
+    busyRef.current = true;
 
-    };
+    try {
 
-    // Submit final ticket
+      setSubmitting(true);
 
-    const handleSubmit = async (e) => {
+      const response = await createTicket({
 
-        e.preventDefault();
+        originalIssue,
 
-        if (busy || !showDetails) return;
+        summary: form.summary.trim(),
 
-        if (
-            !form.originalIssue.trim() ||
-            !form.summary.trim() ||
-            !form.description.trim() ||
-            !form.category
-        ) {
+        description: form.description.trim(),
 
-            notify.warning(
-                "Missing information",
-                "Please complete all required fields."
-            );
+        category: form.category,
 
-            return;
+        impact: form.impact,
 
-        }
+        urgency: form.urgency,
 
-        try {
+        workstation: confirmedWorkstation
 
-            setSubmitting(true);
+      });
 
-            await createTicket({
+      notify.success(
+        "Ticket submitted",
 
-                ...form,
+        response.message ||
+          "Your support request has been created."
+      );
 
-                originalIssue: form.originalIssue.trim(),
+      navigate("/employee/tickets");
 
-                summary: form.summary.trim(),
+    } catch (error) {
 
-                description: form.description.trim()
+      notify.error(
+        "Submission failed",
 
-            });
+        error.response?.data?.message ||
+          "Unable to submit your ticket."
+      );
 
-            notify.success(
-                "Ticket submitted",
-                "Your support request has been created."
-            );
+    } finally {
 
-            navigate("/employee/tickets");
+      setSubmitting(false);
+      busyRef.current = false;
 
-        } catch (error) {
+    }
 
-            notify.error(
-                "Submission failed",
-                error.response?.data?.message ||
-                "Unable to submit your ticket."
-            );
+  };
 
-        } finally {
+  return (
+    <div className="mx-auto max-w-5xl space-y-4">
 
-            setSubmitting(false);
+      {/* Page heading */}
 
-        }
+      <div>
 
-    };
+        <h1 className="text-[22px] font-semibold
+          tracking-tight text-zinc-900">
 
-    return (
+          Raise a Ticket
 
-        <div className="mx-auto max-w-4xl space-y-6">
+        </h1>
 
-            {/* Page heading */}
+        <p className="mt-1 text-[13px] text-zinc-500">
 
-            <div>
+          Report an IT issue to your support team.
 
-                <h1 className="text-2xl font-semibold
-                    tracking-tight text-zinc-900">
+        </p>
 
-                    Raise a Ticket
+      </div>
 
-                </h1>
+      {/* AI Helpdesk banner */}
 
-                <p className="mt-2 text-sm text-zinc-500">
+      <section className="flex flex-wrap items-center
+        justify-between gap-3 rounded-lg
+        border border-sky-100 bg-[#F0F9FF] p-3.5">
 
-                    Tell us what problem you are facing.
+        <div className="flex items-center gap-3">
 
-                </p>
+          <div className="flex h-9 w-9 shrink-0
+            items-center justify-center rounded-md
+            bg-sky-100 text-[#0369A1]">
 
-            </div>
+            <Bot size={21} />
 
-            {/* AI Helpdesk banner */}
+          </div>
 
-            <section className="flex flex-wrap
-                items-center justify-between gap-4
-                rounded-xl border border-sky-100
-                bg-[#F0F9FF] p-5">
+          <div>
 
-                <div className="flex items-center gap-3">
+            <h2 className="text-[13px] font-semibold
+              text-[#075985]">
 
-                    <div className="flex h-11 w-11
-                        shrink-0 items-center
-                        justify-center rounded-xl
-                        bg-sky-100 text-[#0369A1]">
+              Need a quick solution?
 
-                        <Bot size={24} />
+            </h2>
 
-                    </div>
+            <p className="mt-0.5 text-[12px]
+              text-zinc-500">
 
-                    <div>
+              Try troubleshooting with AI Helpdesk.
 
-                        <h2 className="text-sm font-semibold
-                            text-[#075985]">
+            </p>
 
-                            Need a quick solution?
-
-                        </h2>
-
-                        <p className="mt-1 text-xs
-                            text-zinc-500">
-
-                            AI Helpdesk support is coming soon.
-
-                        </p>
-
-                    </div>
-
-                </div>
-
-                <Link
-                    to="/employee/helpdesk"
-                    className="inline-flex items-center
-                        gap-2 text-sm font-medium
-                        text-[#0369A1]"
-                >
-
-                    AI Helpdesk
-
-                    <ArrowRight size={16} />
-
-                </Link>
-
-            </section>
-
-            <form
-                onSubmit={handleSubmit}
-                className="space-y-6"
-            >
-
-                <fieldset
-                    disabled={busy}
-                    className="space-y-6"
-                >
-
-                    {/* STEP 1: Describe issue */}
-
-                    <section className="rounded-xl
-                        border border-zinc-200 bg-white">
-
-                        <div className="flex items-center
-                            gap-3 border-b
-                            border-zinc-200 px-6 py-5">
-
-                            <div className="flex h-10 w-10
-                                items-center justify-center
-                                rounded-lg bg-sky-50
-                                text-[#0369A1]">
-
-                                <ClipboardList size={21} />
-
-                            </div>
-
-                            <div>
-
-                                <h2 className="font-semibold
-                                    text-zinc-900">
-
-                                    Describe Your Issue
-
-                                </h2>
-
-                                <p className="mt-1 text-xs
-                                    text-zinc-500">
-
-                                    Explain the problem
-                                    in your own words.
-
-                                </p>
-
-                            </div>
-
-                        </div>
-
-                        <div className="space-y-4 p-6">
-
-                            <textarea
-                                name="originalIssue"
-                                aria-label="Describe your issue"
-                                value={form.originalIssue}
-                                onChange={handleChange}
-                                rows={5}
-                                maxLength={3000}
-                                required
-                                placeholder="Example: My laptop is connected to Wi-Fi, but I cannot access the internet."
-                                className={`${inputStyle} resize-y`}
-                            />
-
-                            <p className="text-right
-                                text-xs text-zinc-400">
-
-                                {form.originalIssue.length}/3000
-
-                            </p>
-
-                            <p className="text-xs text-zinc-500">
-                                Do not include passwords, API keys
-                                or confidential information.
-                            </p>
-
-                            <div className="flex flex-wrap
-                                items-center justify-end gap-3">
-
-                                <button
-                                    type="button"
-                                    onClick={handleManualEntry}
-                                    className="inline-flex
-                                        items-center gap-2
-                                        rounded-lg border
-                                        border-zinc-200
-                                        px-4 py-3 text-sm
-                                        font-medium
-                                        text-zinc-600
-                                        hover:bg-zinc-50"
-                                >
-
-                                    <Pencil size={15} />
-
-                                    Enter Manually
-
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={handleGenerate}
-                                    disabled={busy}
-                                    className="inline-flex
-                                        items-center gap-2
-                                        rounded-lg bg-[#0369A1]
-                                        px-5 py-3 text-sm
-                                        font-medium text-white
-                                        hover:bg-[#075985]
-                                        disabled:opacity-60"
-                                >
-
-                                    {generating ? (
-
-                                        <>
-
-                                            <LoaderCircle
-                                                size={17}
-                                                className="animate-spin"
-                                            />
-
-                                            Generating...
-
-                                        </>
-
-                                    ) : (
-
-                                        <>
-
-                                            <Sparkles size={17} />
-
-                                            {generated
-                                                ? "Regenerate"
-                                                : "Generate with AI"}
-
-                                        </>
-
-                                    )}
-
-                                </button>
-
-                            </div>
-
-                        </div>
-
-                    </section>
-
-                    {/* STEP 2: Review ticket details */}
-
-                    {showDetails && (
-
-                        <section className="rounded-xl
-                            border border-zinc-200 bg-white">
-
-                            <div className="flex items-center
-                                gap-3 border-b
-                                border-zinc-200 px-6 py-5">
-
-                                <div className="flex h-10 w-10
-                                    items-center justify-center
-                                    rounded-lg bg-sky-50
-                                    text-[#0369A1]">
-
-                                    {generated
-                                        ? <Sparkles size={21} />
-                                        : <Pencil size={21} />}
-
-                                </div>
-
-                                <div>
-
-                                    <h2 className="font-semibold
-                                        text-zinc-900">
-
-                                        {generated
-                                            ? "Review Your Ticket"
-                                            : "Ticket Details"}
-
-                                    </h2>
-
-                                    <p className="mt-1 text-xs
-                                        text-zinc-500">
-
-                                        {generated
-                                            ? "Review and edit the AI-generated details."
-                                            : "Enter the details of your issue."}
-
-                                    </p>
-
-                                </div>
-
-                            </div>
-
-                            <div className="space-y-5 p-6">
-
-                                {/* Summary */}
-
-                                <div>
-
-                                    <label
-                                        htmlFor="summary"
-                                        className={labelStyle}
-                                    >
-                                        Summary
-                                    </label>
-
-                                    <input
-                                        id="summary"
-                                        name="summary"
-                                        value={form.summary}
-                                        onChange={handleChange}
-                                        maxLength={150}
-                                        required
-                                        placeholder="Short title of the issue"
-                                        className={inputStyle}
-                                    />
-
-                                </div>
-
-                                {/* Description */}
-
-                                <div>
-
-                                    <label
-                                        htmlFor="description"
-                                        className={labelStyle}
-                                    >
-                                        Description
-                                    </label>
-
-                                    <textarea
-                                        id="description"
-                                        name="description"
-                                        value={form.description}
-                                        onChange={handleChange}
-                                        maxLength={5000}
-                                        rows={4}
-                                        required
-                                        placeholder="Detailed issue description"
-                                        className={`${inputStyle} resize-y`}
-                                    />
-
-                                </div>
-
-                                {/* Category and priority */}
-
-                                <div className="grid
-                                    grid-cols-1 gap-5
-                                    sm:grid-cols-2">
-
-                                    <div>
-
-                                        <label
-                                            htmlFor="category"
-                                            className={labelStyle}
-                                        >
-                                            Category
-                                        </label>
-
-                                        <select
-                                            id="category"
-                                            name="category"
-                                            value={form.category}
-                                            onChange={handleChange}
-                                            required
-                                            className={inputStyle}
-                                        >
-
-                                            <option value="">
-                                                Select category
-                                            </option>
-
-                                            {TICKET_CATEGORIES.map(
-                                                (category) => (
-
-                                                    <option
-                                                        key={category}
-                                                        value={category}
-                                                    >
-                                                        {category}
-                                                    </option>
-
-                                                )
-                                            )}
-
-                                        </select>
-
-                                    </div>
-
-                                    <div>
-
-                                        <label className={labelStyle}>
-                                            Estimated Priority
-                                        </label>
-
-                                        <div className={`flex
-                                            items-center
-                                            rounded-lg px-4
-                                            py-3 text-sm
-                                            font-medium
-                                            ${priorityStyles[priority]}`}>
-
-                                            {priority}
-
-                                        </div>
-
-                                    </div>
-
-                                </div>
-
-                                {/* Impact and urgency */}
-
-                                <div className="grid
-                                    grid-cols-1 gap-5
-                                    sm:grid-cols-2">
-
-                                    <div>
-
-                                        <label
-                                            htmlFor="impact"
-                                            className={labelStyle}
-                                        >
-                                            Who is affected?
-                                        </label>
-
-                                        <select
-                                            id="impact"
-                                            name="impact"
-                                            value={form.impact}
-                                            onChange={handleChange}
-                                            className={inputStyle}
-                                        >
-
-                                            <option value="Individual">
-                                                Only me
-                                            </option>
-
-                                            <option value="Multiple Users">
-                                                Multiple employees
-                                            </option>
-
-                                            <option value="Organization">
-                                                Entire organization
-                                            </option>
-
-                                        </select>
-
-                                    </div>
-
-                                    <div>
-
-                                        <label
-                                            htmlFor="urgency"
-                                            className={labelStyle}
-                                        >
-                                            How urgent is it?
-                                        </label>
-
-                                        <select
-                                            id="urgency"
-                                            name="urgency"
-                                            value={form.urgency}
-                                            onChange={handleChange}
-                                            className={inputStyle}
-                                        >
-
-                                            <option value="Low">
-                                                Low — Minor inconvenience
-                                            </option>
-
-                                            <option value="Medium">
-                                                Medium — Work affected
-                                            </option>
-
-                                            <option value="High">
-                                                High — Unable to work
-                                            </option>
-
-                                        </select>
-
-                                    </div>
-
-                                </div>
-
-                                {/* Information */}
-
-                                <div className="flex items-start
-                                    gap-3 rounded-lg
-                                    bg-zinc-50 p-4">
-
-                                    <Info
-                                        size={18}
-                                        className="shrink-0
-                                            text-zinc-500"
-                                    />
-
-                                    <p className="text-xs
-                                        leading-relaxed
-                                        text-zinc-600">
-
-                                        Review the details before
-                                        submitting. Final priority
-                                        is calculated by the system.
-
-                                    </p>
-
-                                </div>
-
-                            </div>
-
-                            {/* Form actions */}
-
-                            <div className="flex flex-wrap
-                                justify-end gap-3
-                                border-t border-zinc-200
-                                px-6 py-5">
-
-                                <button
-                                    type="button"
-                                    onClick={handleReset}
-                                    className="inline-flex
-                                        items-center gap-2
-                                        rounded-lg border
-                                        border-zinc-200
-                                        px-4 py-3 text-sm
-                                        font-medium
-                                        text-zinc-600
-                                        hover:bg-zinc-50"
-                                >
-
-                                    <RotateCcw size={16} />
-
-                                    Reset
-
-                                </button>
-
-                                <button
-                                    type="submit"
-                                    disabled={busy}
-                                    className="inline-flex
-                                        items-center gap-2
-                                        rounded-lg bg-[#0369A1]
-                                        px-5 py-3 text-sm
-                                        font-medium text-white
-                                        hover:bg-[#075985]
-                                        disabled:opacity-60"
-                                >
-
-                                    {submitting ? (
-
-                                        <>
-
-                                            <LoaderCircle
-                                                size={17}
-                                                className="animate-spin"
-                                            />
-
-                                            Submitting...
-
-                                        </>
-
-                                    ) : (
-
-                                        <>
-
-                                            <Send size={17} />
-
-                                            Submit Ticket
-
-                                        </>
-
-                                    )}
-
-                                </button>
-
-                            </div>
-
-                        </section>
-
-                    )}
-
-                </fieldset>
-
-            </form>
+          </div>
 
         </div>
 
-    );
+        <Link
+          to="/employee/helpdesk"
+          className="inline-flex items-center gap-1.5
+            text-[12px] font-medium text-[#0369A1]
+            hover:underline"
+        >
 
+          Open Helpdesk
+
+          <ArrowRight size={14} />
+
+        </Link>
+
+      </section>
+
+      {/* Ticket form */}
+
+      <form onSubmit={handleSubmit}>
+
+        <fieldset
+          disabled={busy}
+          className="space-y-4"
+        >
+
+          {/* Original issue */}
+
+          <section className="rounded-lg border
+            border-zinc-200 bg-white">
+
+            <div className="border-b border-zinc-100
+              px-4 py-3">
+
+              <h2 className="text-[14px] font-semibold
+                text-zinc-900">
+
+                Describe Your Issue
+
+              </h2>
+
+              <p className="mt-1 text-[12px]
+                text-zinc-500">
+
+                Describe your issue for AI generation
+                or enter ticket details manually.
+
+              </p>
+
+            </div>
+
+            <div className="space-y-3 p-4">
+
+              <textarea
+                name="originalIssue"
+                aria-label="Describe your issue"
+                value={form.originalIssue}
+                onChange={handleChange}
+                rows={4}
+                maxLength={3000}
+                placeholder="Example: My laptop is connected to Wi-Fi but I cannot access the internet."
+                className={`${inputStyle} resize-y`}
+              />
+
+              <div className="flex items-center
+                justify-between gap-2 text-[11px]
+                text-zinc-500">
+
+                <span>
+
+                  Optional for manual entry.
+                  Never include passwords.
+
+                </span>
+
+                <span className="shrink-0">
+
+                  {form.originalIssue.length}/3000
+
+                </span>
+
+              </div>
+
+              <div className="flex flex-wrap
+                justify-end gap-2">
+
+                <button
+                  type="button"
+                  onClick={handleManualEntry}
+                  className={secondaryButton}
+                >
+
+                  <Pencil size={14} />
+
+                  Enter Manually
+
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleGenerate}
+                  className={primaryButton}
+                >
+
+                  {generating ? (
+
+                    <LoaderCircle
+                      size={15}
+                      className="animate-spin"
+                    />
+
+                  ) : (
+
+                    <Sparkles size={15} />
+
+                  )}
+
+                  {generating
+                    ? "Generating..."
+                    : generated
+                    ? "Regenerate"
+                    : "Generate with AI"}
+
+                </button>
+
+              </div>
+
+            </div>
+
+          </section>
+
+          {/* Ticket details */}
+
+          {showDetails && (
+
+            <section className="rounded-lg border
+              border-zinc-200 bg-white">
+
+              <div className="flex items-center gap-2.5
+                border-b border-zinc-100 px-4 py-3">
+
+                <div className="flex h-8 w-8
+                  items-center justify-center rounded-md
+                  bg-sky-50 text-[#0369A1]">
+
+                  {generated
+                    ? <Sparkles size={17} />
+                    : <Pencil size={17} />}
+
+                </div>
+
+                <div>
+
+                  <h2 className="text-[14px]
+                    font-semibold text-zinc-900">
+
+                    {generated
+                      ? "Review Ticket Details"
+                      : "Ticket Details"}
+
+                  </h2>
+
+                  <p className="mt-0.5 text-[11px]
+                    text-zinc-500">
+
+                    {generated
+                      ? "Review the information before submitting."
+                      : "Enter the details of your IT issue."}
+
+                  </p>
+
+                </div>
+
+              </div>
+
+              <div className="space-y-4 p-4">
+
+                {/* Summary */}
+
+                <div>
+
+                  <label
+                    htmlFor="summary"
+                    className={labelStyle}
+                  >
+
+                    Summary
+
+                    <span className="ml-1 text-red-500">
+                      *
+                    </span>
+
+                  </label>
+
+                  <input
+                    id="summary"
+                    name="summary"
+                    value={form.summary}
+                    onChange={handleChange}
+                    maxLength={150}
+                    required
+                    placeholder="Short title of your issue"
+                    className={inputStyle}
+                  />
+
+                </div>
+
+                {/* Description */}
+
+                <div>
+
+                  <label
+                    htmlFor="description"
+                    className={labelStyle}
+                  >
+
+                    Description
+
+                    <span className="ml-1 text-red-500">
+                      *
+                    </span>
+
+                  </label>
+
+                  <textarea
+                    id="description"
+                    name="description"
+                    value={form.description}
+                    onChange={handleChange}
+                    rows={4}
+                    maxLength={5000}
+                    required
+                    placeholder="Explain the issue in detail..."
+                    className={`${inputStyle} resize-y`}
+                  />
+
+                  <p className="mt-1 text-right
+                    text-[11px] text-zinc-400">
+
+                    {form.description.length}/5000
+
+                  </p>
+
+                </div>
+
+                {/* Ticket classification */}
+
+                <div className="grid grid-cols-1
+                  gap-4 sm:grid-cols-2">
+
+                  {/* Category */}
+
+                  <div>
+
+                    <label
+                      htmlFor="category"
+                      className={labelStyle}
+                    >
+
+                      Category
+
+                      <span className="ml-1 text-red-500">
+                        *
+                      </span>
+
+                    </label>
+
+                    <select
+                      id="category"
+                      name="category"
+                      value={form.category}
+                      onChange={handleChange}
+                      required
+                      className={inputStyle}
+                    >
+
+                      <option value="">
+                        Select category
+                      </option>
+
+                      {TICKET_CATEGORIES.map((category) => (
+
+                        <option
+                          key={category}
+                          value={category}
+                        >
+
+                          {category}
+
+                        </option>
+
+                      ))}
+
+                    </select>
+
+                  </div>
+
+                  {/* Estimated priority */}
+
+                  <div>
+
+                    <p className={labelStyle}>
+
+                      Estimated Priority
+
+                    </p>
+
+                    <div className={`flex h-[40px]
+                      items-center rounded-md px-3
+                      text-[13px] font-medium
+                      ${priorityStyles[priority] || ""}`}>
+
+                      {priority || "—"}
+
+                    </div>
+
+                  </div>
+
+                  {/* Impact */}
+
+                  <div>
+
+                    <label
+                      htmlFor="impact"
+                      className={labelStyle}
+                    >
+
+                      Who is affected?
+
+                    </label>
+
+                    <select
+                      id="impact"
+                      name="impact"
+                      value={form.impact}
+                      onChange={handleChange}
+                      className={inputStyle}
+                    >
+
+                      <option value="Individual">
+                        Only me
+                      </option>
+
+                      <option value="Multiple Users">
+                        Multiple employees
+                      </option>
+
+                      <option value="Organization">
+                        Entire organization
+                      </option>
+
+                    </select>
+
+                  </div>
+
+                  {/* Urgency */}
+
+                  <div>
+
+                    <label
+                      htmlFor="urgency"
+                      className={labelStyle}
+                    >
+
+                      How urgent is it?
+
+                    </label>
+
+                    <select
+                      id="urgency"
+                      name="urgency"
+                      value={form.urgency}
+                      onChange={handleChange}
+                      className={inputStyle}
+                    >
+
+                      <option value="Low">
+                        Low — Minor inconvenience
+                      </option>
+
+                      <option value="Medium">
+                        Medium — Work affected
+                      </option>
+
+                      <option value="High">
+                        High — Unable to work
+                      </option>
+
+                    </select>
+
+                  </div>
+
+                </div>
+
+                {/* Priority information */}
+
+                <div className="flex items-center gap-2
+                  rounded-md bg-zinc-50 p-2.5
+                  text-[11px] text-zinc-500">
+
+                  <Info
+                    size={15}
+                    className="shrink-0"
+                  />
+
+                  Final priority is calculated by the system.
+
+                </div>
+
+              </div>
+
+            </section>
+
+          )}
+
+          {/* Workstation details */}
+
+          {showDetails && (
+
+            <section className="rounded-lg border
+              border-zinc-200 bg-white">
+
+              <div className="flex flex-wrap items-center
+                justify-between gap-3 border-b
+                border-zinc-100 px-4 py-3">
+
+                <div className="flex items-center gap-2.5">
+
+                  <div className="flex h-8 w-8
+                    shrink-0 items-center justify-center
+                    rounded-md bg-sky-50
+                    text-[#0369A1]">
+
+                    <MapPin size={17} />
+
+                  </div>
+
+                  <div>
+
+                    <h2 className="text-[14px]
+                      font-semibold text-zinc-900">
+
+                      Workstation Details
+
+                    </h2>
+
+                    <p className="mt-0.5 text-[11px]
+                      text-zinc-500">
+
+                      Confirm your current workstation location.
+
+                    </p>
+
+                  </div>
+
+                </div>
+
+                <button
+                  type="button"
+                  disabled={locationLoading || busy}
+                  onClick={handleDefaultLocation}
+                  className="inline-flex items-center
+                    gap-1.5 text-[12px] font-medium
+                    text-[#0369A1] hover:underline
+                    disabled:opacity-50"
+                >
+
+                  <RotateCcw size={13} />
+
+                  Use Default Location
+
+                </button>
+
+              </div>
+
+              <div className="p-4">
+
+                {locationLoading ? (
+
+                  <div className="flex items-center
+                    justify-center gap-2 py-8
+                    text-[12px] text-zinc-500">
+
+                    <LoaderCircle
+                      size={18}
+                      className="animate-spin text-sky-600"
+                    />
+
+                    Loading workstation details...
+
+                  </div>
+
+                ) : (
+
+                  <WorkstationFields
+                    value={workstation}
+                    onChange={setWorkstation}
+                    disabled={busy}
+                    required={true}
+                  />
+
+                )}
+
+              </div>
+
+            </section>
+
+          )}
+
+          {/* Form actions */}
+
+          {showDetails && (
+
+            <div className="flex flex-wrap
+              justify-end gap-2">
+
+              <button
+                type="button"
+                onClick={handleReset}
+                disabled={locationLoading || busy}
+                className={secondaryButton}
+              >
+
+                <RotateCcw size={14} />
+
+                Reset
+
+              </button>
+
+              <button
+                type="submit"
+                disabled={locationLoading || busy}
+                className={primaryButton}
+              >
+
+                {submitting ? (
+
+                  <LoaderCircle
+                    size={15}
+                    className="animate-spin"
+                  />
+
+                ) : (
+
+                  <Send size={15} />
+
+                )}
+
+                {submitting
+                  ? "Submitting..."
+                  : "Submit Ticket"}
+
+              </button>
+
+            </div>
+
+          )}
+
+        </fieldset>
+
+      </form>
+
+    </div>
+  );
 };
 
 export default RaiseTicket;

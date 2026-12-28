@@ -1,83 +1,94 @@
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
+import workstationSchema from "./Workstation.js";
 
-const userSchema = new mongoose.Schema({
-
+const userSchema = new mongoose.Schema(
+  {
     name: {
-        type: String,
-        required: true,
-        trim: true
+      type: String,
+      required: true,
+      trim: true,
     },
 
     email: {
-        type: String,
-        required: true,
-        unique: true,
-        lowercase: true,
-        trim: true
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
     },
 
     password: {
-        type: String,
-        required: function () {
-            return !this.googleId;
-        },
-        minlength: 8,
-        select: false
+      type: String,
+      required: function () {
+        return !this.googleId;
+      },
+      minlength: 8,
+      select: false,
     },
 
     googleId: {
-        type: String,
-        unique: true,
-        sparse: true
+      type: String,
+      unique: true,
+      sparse: true,
     },
 
     avatar: {
-        type: String,
-        default: ""
+      type: String,
+      default: "",
     },
 
     role: {
-        type: String,
-        enum: ["employee", "technician", "admin"],
-        default: "employee"
+      type: String,
+      enum: ["employee", "technician", "admin"],
+      default: "employee",
     },
 
     department: {
-        type: String,
-        default: ""
+      type: String,
+      default: "",
     },
 
     expertise: {
-        type: [String],
-        default: []
+      type: [String],
+      default: [],
     },
 
     isActive: {
-        type: Boolean,
-        default: true
-    }
+      type: Boolean,
+      default: true,
+    },
+    employeeId: {
+      type: String,
+      trim: true,
+      maxlength: 50,
+      default: "",
+    },
 
-}, {
-    timestamps: true
-});
+    workstation: {
+      type: workstationSchema,
+      default: () => ({}),
+    },
+  },
+  {
+    timestamps: true,
+  },
+);
 
 userSchema.pre("save", async function () {
+  if (!this.isModified("password") || !this.password) {
+    return;
+  }
 
-    if (!this.isModified("password") || !this.password) {
-        return;
-    }
-
-    this.password = await bcrypt.hash(this.password, 12);
+  this.password = await bcrypt.hash(this.password, 12);
 });
 
 userSchema.methods.comparePassword = async function (password) {
+  if (!this.password) {
+    return false;
+  }
 
-    if (!this.password) {
-        return false;
-    }
-
-    return bcrypt.compare(password, this.password);
+  return bcrypt.compare(password, this.password);
 };
 
 const User = mongoose.model("User", userSchema);

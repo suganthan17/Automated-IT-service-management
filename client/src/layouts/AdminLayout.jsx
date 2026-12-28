@@ -2,42 +2,41 @@
 import { useState } from "react";
 import { Outlet } from "react-router-dom";
 
-import AdminSidebar from
-    "../components/admin/AdminSidebar";
-
-import AdminHeader from
-    "../components/admin/AdminHeader";
+import AdminSidebar from "../components/admin/AdminSidebar";
+import AdminHeader from "../components/admin/AdminHeader";
 
 const AdminLayout = () => {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
-    const [sidebarOpen, setSidebarOpen] = useState(false);
+  return (
+    <div className="min-h-screen bg-[#F8F9FB]">
 
-    return (
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/30 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
 
-        <div className="min-h-screen bg-[#F8FAFC]">
+      <AdminSidebar
+        sidebarOpen={sidebarOpen}
+        setSidebarOpen={setSidebarOpen}
+      />
 
-            <AdminSidebar
-                isOpen={sidebarOpen}
-                onClose={() => setSidebarOpen(false)}
-            />
+      <div className="min-h-screen lg:ml-[220px]">
 
-            <div className="min-h-screen lg:ml-64">
+        <AdminHeader
+          onMenuClick={() => setSidebarOpen(true)}
+        />
 
-                <AdminHeader
-                    onMenuClick={() => setSidebarOpen(true)}
-                />
+        <main className="p-4 sm:p-5 lg:p-6">
+          <Outlet />
+        </main>
 
-                <main className="p-5 sm:p-8">
+      </div>
 
-                    <Outlet />
-
-                </main>
-
-            </div>
-
-        </div>
-
-    );
+    </div>
+  );
 };
 
 export default AdminLayout;

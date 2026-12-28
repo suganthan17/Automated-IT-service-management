@@ -2,40 +2,68 @@ import mongoose from "mongoose";
 
 import Ticket from "../models/Ticket.js";
 
-import { calculatePriority } from "../utils/calculatePriority.js";
+import {
+  calculatePriority
+} from "../utils/calculatePriority.js";
 
-import { findAvailableTechnician } from "../services/assignmentService.js";
+import {
+  findAvailableTechnician
+} from "../services/assignmentService.js";
 
-const categories = [
+import {
+  validateWorkstation,
+  hasOnSiteLocation
+} from "../utils/validateWorkstation.js";
+
+const CATEGORIES = [
   "Hardware",
   "Software",
   "Network",
   "Account & Access",
   "Cybersecurity",
-  "Server & Infrastructure",
+  "Server & Infrastructure"
 ];
 
-const impacts = ["Individual", "Multiple Users", "Organization"];
+const IMPACTS = [
+  "Individual",
+  "Multiple Users",
+  "Organization"
+];
 
-const urgencies = ["Low", "Medium", "High"];
+const URGENCIES = [
+  "Low",
+  "Medium",
+  "High"
+];
+
 
 // CREATE TICKET
 
 export const createTicket = async (req, res) => {
   try {
-    const { originalIssue, summary, description, category, impact, urgency } =
-      req.body;
+
+    const {
+      originalIssue,
+      summary,
+      description,
+      category,
+      impact,
+      urgency
+    } = req.body;
 
     // Validate required fields
 
-    const textFields = [originalIssue, summary, description];
-
     if (
-      textFields.some((value) => typeof value !== "string" || !value.trim())
+      typeof originalIssue !== "string" ||
+      !originalIssue.trim() ||
+      typeof summary !== "string" ||
+      !summary.trim() ||
+      typeof description !== "string" ||
+      !description.trim()
     ) {
       return res.status(400).json({
         success: false,
-        message: "Please complete all required fields.",
+        message: "Please complete all required fields."
       });
     }
 
@@ -48,204 +76,286 @@ export const createTicket = async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: "Ticket details exceed the allowed length.",
+        message: "Ticket details exceed the allowed length."
       });
     }
 
     // Validate category
 
-    if (!categories.includes(category)) {
+    if (!CATEGORIES.includes(category)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid ticket category.",
+        message: "Invalid ticket category."
       });
     }
 
     // Validate impact
 
-    if (!impacts.includes(impact)) {
+    if (!IMPACTS.includes(impact)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid impact level.",
+        message: "Invalid ticket impact."
       });
     }
 
     // Validate urgency
 
-    if (!urgencies.includes(urgency)) {
+    if (!URGENCIES.includes(urgency)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid urgency level.",
+        message: "Invalid ticket urgency."
       });
     }
 
-    // Calculate final priority
+    // Validate workstation information
 
-    const priority = calculatePriority(impact, urgency);
+    let workstation;
 
-    // Automatically select a technician
+    try {
 
-    const technician = await findAvailableTechnician(category);
+      workstation = validateWorkstation(
+        req.body.workstation ??
+        req.user.workstation ??
+        {}
+      );
 
-    // Create ticket with automatic assignment
+    } catch (error) {
+
+      return res.status(400).json({
+        success: false,
+        message: error.message
+      });
+
+    }
+
+    // Mandatory location fields
+
+    if (!hasOnSiteLocation(workstation)) {
+
+      return res.status(400).json({
+        success: false,
+        message:
+          "Building, floor and desk number are required."
+      });
+
+    }
+
+    // System ID and additional details are optional
+
+    // Calculate priority
+
+    const priority = calculatePriority(
+      impact,
+      urgency
+    );
+
+    // Find suitable technician
+
+    const technician =
+      await findAvailableTechnician(category);
+
+    // Create ticket
 
     const ticket = await Ticket.create({
+
       createdBy: req.user._id,
 
       originalIssue: originalIssue.trim(),
-
       summary: summary.trim(),
-
       description: description.trim(),
 
       category,
-
       impact,
-
       urgency,
-
       priority,
 
-      status: technician ? "Assigned" : "Open",
+      workstation,
 
-      assignedTo: technician ? technician._id : null,
+      status: technician
+        ? "Assigned"
+        : "Open",
 
-      assignedAt: technician ? new Date() : null,
+      assignedTo: technician
+        ? technician._id
+        : null,
 
-      aiGenerated: false,
+      assignedAt: technician
+        ? new Date()
+        : null,
+
+      aiGenerated: false
+
     });
 
-    // Return response
-
     return res.status(201).json({
+
       success: true,
 
       message: technician
         ? "Ticket created and assigned successfully."
-        : "Ticket created successfully. Awaiting assignment.",
+        : "Ticket created successfully. Awaiting technician assignment.",
 
-      ticket,
+      ticket
+
     });
+
   } catch (error) {
-    console.error("Create ticket error:", error);
+
+    console.error("Create Ticket Error:", error);
 
     return res.status(500).json({
       success: false,
-
-      message: "Unable to create ticket.",
+      message: "Unable to create ticket."
     });
+
   }
 };
 
-// GET EMPLOYEE'S TICKETS
+
+// GET EMPLOYEE TICKETS
 
 export const getMyTickets = async (req, res) => {
   try {
+
     const tickets = await Ticket.find({
-      createdBy: req.user._id,
+      createdBy: req.user._id
     })
       .populate("assignedTo", "name")
       .sort({ createdAt: -1 });
 
     return res.status(200).json({
       success: true,
-
       count: tickets.length,
-
-      tickets,
+      tickets
     });
+
   } catch (error) {
-    console.error("Get my tickets error:", error);
+
+    console.error("Get My Tickets Error:", error);
 
     return res.status(500).json({
       success: false,
-
-      message: "Unable to retrieve tickets.",
+      message: "Unable to retrieve tickets."
     });
+
   }
 };
 
-// GET INDIVIDUAL TICKET
+
+// GET SINGLE TICKET
 
 export const getTicketById = async (req, res) => {
   try {
+
     const { id } = req.params;
 
     if (!mongoose.isValidObjectId(id)) {
+
       return res.status(400).json({
         success: false,
-
-        message: "Invalid ticket ID.",
+        message: "Invalid ticket ID."
       });
+
     }
 
-    const filter = { _id: id };
+    const filter = {
+      _id: id
+    };
 
-    // Employees can only view their own tickets
+    // Employee access
 
     if (req.user.role === "employee") {
+
       filter.createdBy = req.user._id;
+
     }
 
-    // Technicians can only view assigned tickets
+    // Technician access
 
-    if (req.user.role === "technician") {
+    else if (req.user.role === "technician") {
+
       filter.assignedTo = req.user._id;
+
     }
 
-    // Administrators can view any ticket
+    // Admin access
+
+    else if (req.user.role !== "admin") {
+
+      return res.status(403).json({
+        success: false,
+        message: "Access denied."
+      });
+
+    }
 
     const ticket = await Ticket.findOne(filter)
-      .populate("createdBy", "name email")
-      .populate("assignedTo", "name");
+      .populate(
+        "createdBy",
+        "name email department employeeId"
+      )
+      .populate(
+        "assignedTo",
+        "name"
+      );
 
     if (!ticket) {
+
       return res.status(404).json({
         success: false,
-
-        message: "Ticket not found.",
+        message: "Ticket not found."
       });
+
     }
 
     return res.status(200).json({
       success: true,
-
-      ticket,
+      ticket
     });
+
   } catch (error) {
-    console.error("Get ticket error:", error);
+
+    console.error("Get Ticket Error:", error);
 
     return res.status(500).json({
       success: false,
-
-      message: "Unable to retrieve ticket.",
+      message: "Unable to retrieve ticket."
     });
+
   }
 };
 
-// GET ALL TICKETS — ADMIN
+
+// GET ALL TICKETS - ADMIN
 
 export const getAllTickets = async (req, res) => {
   try {
+
     const tickets = await Ticket.find()
-      .populate("createdBy", "name email")
-      .populate("assignedTo", "name")
+      .populate(
+        "createdBy",
+        "name email department employeeId"
+      )
+      .populate(
+        "assignedTo",
+        "name"
+      )
       .sort({ createdAt: -1 });
 
     return res.status(200).json({
       success: true,
-
       count: tickets.length,
-
-      tickets,
+      tickets
     });
+
   } catch (error) {
-    console.error("Get all tickets error:", error);
+
+    console.error("Get All Tickets Error:", error);
 
     return res.status(500).json({
       success: false,
-
-      message: "Unable to retrieve tickets.",
+      message: "Unable to retrieve tickets."
     });
+
   }
 };

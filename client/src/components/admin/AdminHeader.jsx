@@ -1,105 +1,99 @@
 
-import { Menu, ChevronDown } from "lucide-react";
-import { useLocation } from "react-router-dom";
-import { useAuth } from "../../context/AuthContext";
+import { Link, useLocation } from "react-router-dom";
+import { Menu } from "lucide-react";
 
-const pageNames = {
-    "/admin": "Dashboard",
-    "/admin/tickets": "All Tickets",
-    "/admin/technicians": "Technicians",
-    "/admin/employees": "Employees",
-    "/admin/analytics": "Analytics",
-    "/admin/settings": "Settings"
+import { useAuth } from "../../context/AuthContext";
+import Avatar from "../common/Avatar";
+
+const pageTitles = {
+  "/admin": "Dashboard",
+  "/admin/tickets": "All Tickets",
+  "/admin/technicians": "Technicians",
+  "/admin/employees": "Employees",
+  "/admin/analytics": "Analytics",
+  "/admin/settings": "Settings"
 };
 
 const AdminHeader = ({ onMenuClick }) => {
 
-    const { user } = useAuth();
-    const location = useLocation();
+  const { user } = useAuth();
+  const location = useLocation();
 
-    const pageName =
-        pageNames[location.pathname] || "Administration";
+  const title =
+    pageTitles[location.pathname] || "Dashboard";
 
-    const initials = (user?.name || "Admin")
-        .trim()
-        .split(/\s+/)
-        .slice(0, 2)
-        .map((word) => word[0])
-        .join("")
-        .toUpperCase();
+  return (
+    <header className="sticky top-0 z-30 flex
+      h-[60px] items-center justify-between
+      border-b border-zinc-200 bg-white
+      px-4 sm:px-6">
 
-    return (
+      {/* Page title */}
 
-        <header className="sticky top-0 z-30
-            flex h-20 items-center justify-between
-            border-b border-zinc-200 bg-white
-            px-5 sm:px-8">
+      <div className="flex items-center gap-3">
 
-            {/* Left section */}
+        <button
+          type="button"
+          onClick={onMenuClick}
+          aria-label="Open navigation"
+          className="rounded-md p-1.5
+            text-zinc-600 hover:bg-zinc-100
+            lg:hidden"
+        >
+          <Menu size={21} />
+        </button>
 
-            <div className="flex items-center gap-4">
+        <div>
 
-                <button
-                    onClick={onMenuClick}
-                    aria-label="Open sidebar"
-                    className="rounded-lg p-2
-                        text-zinc-600 hover:bg-zinc-100
-                        lg:hidden"
-                >
+          <p className="text-[11px] text-zinc-500">
+            Admin Portal
+          </p>
 
-                    <Menu size={23} />
+          <h2 className="mt-0.5 text-[15px]
+            font-semibold leading-tight
+            text-zinc-900">
 
-                </button>
+            {title}
 
-                <div>
+          </h2>
 
-                    <p className="text-xs text-zinc-500">
-                        Administration
-                    </p>
+        </div>
 
-                    <h2 className="mt-1 text-lg
-                        font-semibold text-zinc-900">
+      </div>
 
-                        {pageName}
+      {/* Administrator profile */}
 
-                    </h2>
+      <Link
+        to="/admin/settings"
+        className="flex items-center gap-2.5"
+      >
 
-                </div>
+        <Avatar
+          user={user}
+          size={34}
+          color="#4338CA"
+          background="#EEF2FF"
+        />
 
-            </div>
+        <div className="hidden sm:block">
 
-            {/* Administrator profile */}
+          <p className="max-w-[180px] truncate
+            text-[13px] font-semibold text-zinc-800">
 
-            <div className="flex items-center gap-3">
+            {user?.name || "Administrator"}
 
-                <div className="flex h-10 w-10
-                    items-center justify-center
-                    rounded-full bg-indigo-100
-                    text-sm font-semibold text-[#4338CA]">
+          </p>
 
-                    {initials}
+          <p className="text-[11px] text-zinc-500">
+            Administrator
+          </p>
 
-                </div>
+        </div>
 
-                <div className="hidden sm:block">
+      </Link>
 
-                    <p className="text-sm font-semibold
-                        text-zinc-800">
-
-                        {user?.name || "Administrator"}
-
-                    </p>
-
-                    <p className="text-xs text-zinc-500">
-                        Administrator
-                    </p>
-
-                </div>
-
-            </div>
-
-        </header>
-    );
+    </header>
+  );
 };
 
 export default AdminHeader;

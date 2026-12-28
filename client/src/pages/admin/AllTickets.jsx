@@ -1,1299 +1,909 @@
-
-import { useState, useEffect, useCallback } from "react";
+import {
+  useState,
+  useEffect,
+  useCallback,
+  Fragment
+} from "react";
 
 import {
-    Ticket,
-    Clock3,
-    CircleCheck,
-    UserRoundX,
-    Search,
-    RefreshCw,
-    LoaderCircle,
-    ClipboardList,
-    AlertCircle,
-    ChevronDown,
-    Eye,
-    X
+  Ticket,
+  Clock3,
+  CircleCheck,
+  UsersRound,
+  Search,
+  RefreshCw,
+  AlertCircle,
+  LoaderCircle,
+  Eye,
+  ChevronDown,
+  ClipboardList
 } from "lucide-react";
 
 import { getAllTickets } from "../../api/ticketApi";
-
-import { TICKET_CATEGORIES } from
-    "../../constants/ticketCategories";
-
-import StatCard from "../../components/common/StatCard";
+import { TICKET_CATEGORIES } from "../../constants/ticketCategories";
 
 import {
-    TicketStatus,
-    TicketPriority
+  TicketStatus,
+  TicketPriority
 } from "../../components/common/TicketStatus";
+
+import WorkstationDetails from
+  "../../components/common/WorkstationDetails";
+
+import ResolutionMethod from
+  "../../components/common/ResolutionMethod";
 
 import notify from "../../utils/notify";
 
+const statuses = [
+  "Open",
+  "Assigned",
+  "In Progress",
+  "Resolved"
+];
+
+const priorities = [
+  "Critical",
+  "High",
+  "Medium",
+  "Low"
+];
+
+const priorityOrder = {
+  Critical: 4,
+  High: 3,
+  Medium: 2,
+  Low: 1
+};
+
+const formatDate = (date) =>
+  date
+    ? new Date(date).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric"
+      })
+    : "—";
+
+const filterStyle = `
+  h-9 rounded-md border border-zinc-200
+  bg-white px-3 text-[12px]
+  text-zinc-600 outline-none
+  focus:border-indigo-500
+`;
+
+const DetailItem = ({ label, value }) => (
+  <div>
+    <p className="text-[11px] text-zinc-500">
+      {label}
+    </p>
+
+    <p className="mt-1 break-words text-[12px]
+      font-medium text-zinc-800">
+      {value || "—"}
+    </p>
+  </div>
+);
 
 const AllTickets = () => {
 
-    const [tickets, setTickets] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
+  const [tickets, setTickets] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-    const [search, setSearch] = useState("");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [priorityFilter, setPriorityFilter] = useState("All");
+  const [categoryFilter, setCategoryFilter] = useState("All");
+  const [sortBy, setSortBy] = useState("newest");
+  const [expandedTicket, setExpandedTicket] = useState(null);
 
-    const [statusFilter, setStatusFilter] = useState("All");
+  // Fetch tickets
 
-    const [priorityFilter, setPriorityFilter] = useState("All");
+  const fetchTickets = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
 
-    const [categoryFilter, setCategoryFilter] = useState("All");
+      const response = await getAllTickets();
 
-    const [sortBy, setSortBy] = useState("Newest");
+      const data =
+        response.tickets || response.data || response;
 
-    const [expandedTicket, setExpandedTicket] = useState(null);
+      if (!Array.isArray(data)) {
+        throw new Error("Invalid ticket response.");
+      }
 
+      setTickets(data);
 
-    // FETCH ALL TICKETS
+    } catch (error) {
 
-    const fetchTickets = useCallback(async () => {
+      const message =
+        error.response?.data?.message ||
+        "Unable to load tickets.";
 
-        try {
+      setError(message);
+      notify.error("Loading failed", message);
 
-            setLoading(true);
-            setError("");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-            const response = await getAllTickets();
+  useEffect(() => {
+    fetchTickets();
+  }, [fetchTickets]);
 
-            if (!Array.isArray(response.tickets)) {
+  // Statistics
 
-                throw new Error("Invalid ticket response.");
+  const unassigned = tickets.filter(
+    (ticket) =>
+      !ticket.assignedTo &&
+      ticket.status !== "Resolved"
+  );
 
-            }
-
-            setTickets(response.tickets);
-
-        } catch (error) {
-
-            const message =
-                error.response?.data?.message ||
-                "Unable to retrieve tickets.";
-
-            setError(message);
-
-            notify.error(
-                "Loading failed",
-                message
-            );
-
-        } finally {
-
-            setLoading(false);
-
-        }
-
-    }, []);
-
-
-    useEffect(() => {
-
-        fetchTickets();
-
-    }, [fetchTickets]);
-
-
-    // DASHBOARD STATISTICS
-
-    const totalTickets = tickets.length;
-
-    const unassignedTickets = tickets.filter(
+  const statistics = [
+    {
+      title: "Total Tickets",
+      value: tickets.length,
+      icon: Ticket,
+      color: "#4338CA",
+      background: "#EEF2FF"
+    },
+    {
+      title: "Unassigned",
+      value: unassigned.length,
+      icon: UsersRound,
+      color: "#B45309",
+      background: "#FFFBEB"
+    },
+    {
+      title: "Active Tickets",
+      value: tickets.filter(
         (ticket) =>
-            !ticket.assignedTo &&
-            ticket.status !== "Resolved"
-    ).length;
-
-    const activeTickets = tickets.filter(
-        (ticket) =>
-            ["Assigned", "In Progress"].includes(
-                ticket.status
-            )
-    ).length;
-
-    const resolvedTickets = tickets.filter(
+          ["Assigned", "In Progress"].includes(ticket.status)
+      ).length,
+      icon: Clock3,
+      color: "#0369A1",
+      background: "#F0F9FF"
+    },
+    {
+      title: "Resolved",
+      value: tickets.filter(
         (ticket) => ticket.status === "Resolved"
-    ).length;
+      ).length,
+      icon: CircleCheck,
+      color: "#15803D",
+      background: "#F0FDF4"
+    }
+  ];
 
+  // Search, filter and sort
 
-    const statistics = [
+  const filteredTickets = tickets
+    .filter((ticket) => {
 
-        {
-            title: "Total Tickets",
-            value: totalTickets,
-            icon: Ticket,
-            color: "#4338CA",
-            background: "#EEF2FF",
-            description: "All support requests"
-        },
+      const query = search.trim().toLowerCase();
 
-        {
-            title: "Unassigned",
-            value: unassignedTickets,
-            icon: UserRoundX,
-            color: "#DC2626",
-            background: "#FEF2F2",
-            description: "Awaiting technician assignment"
-        },
+      const matchesSearch = [
+        ticket.ticketId,
+        ticket.summary,
+        ticket.category,
+        ticket.createdBy?.name,
+        ticket.createdBy?.email,
+        ticket.createdBy?.employeeId,
+        ticket.assignedTo?.name,
+        ticket.workstation?.building,
+        ticket.workstation?.deskNumber,
+        ticket.workstation?.systemId
+      ].some((value) =>
+        String(value || "").toLowerCase().includes(query)
+      );
 
-        {
-            title: "Active Tickets",
-            value: activeTickets,
-            icon: Clock3,
-            color: "#B45309",
-            background: "#FFFBEB",
-            description: "Assigned and in progress"
-        },
+      return (
+        matchesSearch &&
+        (statusFilter === "All" ||
+          ticket.status === statusFilter) &&
+        (priorityFilter === "All" ||
+          ticket.priority === priorityFilter) &&
+        (categoryFilter === "All" ||
+          ticket.category === categoryFilter)
+      );
 
-        {
-            title: "Resolved",
-            value: resolvedTickets,
-            icon: CircleCheck,
-            color: "#15803D",
-            background: "#F0FDF4",
-            description: "Successfully completed"
-        }
+    })
+    .sort((a, b) => {
 
-    ];
-
-
-    // FILTER TICKETS
-
-    const priorityOrder = {
-        Critical: 4,
-        High: 3,
-        Medium: 2,
-        Low: 1
-    };
-
-
-    const filteredTickets = tickets.filter((ticket) => {
-
-        const query = search.trim().toLowerCase();
-
-        const matchesSearch = [
-
-            ticket.ticketId,
-            ticket.summary,
-            ticket.category,
-            ticket.createdBy?.name,
-            ticket.createdBy?.email,
-            ticket.assignedTo?.name
-
-        ].some((value) =>
-
-            String(value || "")
-                .toLowerCase()
-                .includes(query)
-
-        );
-
-
-        const matchesStatus =
-            statusFilter === "All" ||
-            ticket.status === statusFilter;
-
-
-        const matchesPriority =
-            priorityFilter === "All" ||
-            ticket.priority === priorityFilter;
-
-
-        const matchesCategory =
-            categoryFilter === "All" ||
-            ticket.category === categoryFilter;
-
-
+      if (sortBy === "priority") {
         return (
-            matchesSearch &&
-            matchesStatus &&
-            matchesPriority &&
-            matchesCategory
+          (priorityOrder[b.priority] || 0) -
+          (priorityOrder[a.priority] || 0) ||
+          new Date(a.createdAt) - new Date(b.createdAt)
         );
+      }
 
-    }).sort((a, b) => {
+      if (sortBy === "oldest") {
+        return new Date(a.createdAt) -
+          new Date(b.createdAt);
+      }
 
-        if (sortBy === "Oldest") {
-
-            return new Date(a.createdAt) -
-                new Date(b.createdAt);
-
-        }
-
-        if (sortBy === "Priority") {
-
-            return (
-                (priorityOrder[b.priority] || 0) -
-                (priorityOrder[a.priority] || 0)
-            ) || (
-                new Date(a.createdAt) -
-                new Date(b.createdAt)
-            );
-
-        }
-
-        return new Date(b.createdAt) -
-            new Date(a.createdAt);
-
+      return new Date(b.createdAt) -
+        new Date(a.createdAt);
     });
 
+  const resetFilters = () => {
+    setSearch("");
+    setStatusFilter("All");
+    setPriorityFilter("All");
+    setCategoryFilter("All");
+    setSortBy("newest");
+  };
 
-    // RESET FILTERS
+  return (
+    <div className="space-y-4">
 
-    const resetFilters = () => {
+      {/* Page heading */}
 
-        setSearch("");
-        setStatusFilter("All");
-        setPriorityFilter("All");
-        setCategoryFilter("All");
-        setSortBy("Newest");
+      <div className="flex flex-wrap items-center
+        justify-between gap-3">
 
-    };
+        <div>
+          <h1 className="text-[22px] font-semibold
+            tracking-tight text-zinc-900">
+            All Tickets
+          </h1>
 
+          <p className="mt-1 text-[13px] text-zinc-500">
+            Monitor support requests across the organization.
+          </p>
+        </div>
 
-    // FORMAT DATE
+        <button
+          type="button"
+          onClick={fetchTickets}
+          disabled={loading}
+          className="inline-flex h-9 items-center gap-2
+            rounded-md border border-zinc-200
+            bg-white px-3 text-[12px] font-medium
+            text-zinc-600 hover:bg-zinc-50
+            disabled:opacity-50"
+        >
+          <RefreshCw
+            size={14}
+            className={loading ? "animate-spin" : ""}
+          />
+          Refresh
+        </button>
 
-    const formatDate = (date) => {
+      </div>
 
-        if (!date) return "—";
+      {/* Statistics */}
 
-        return new Date(date).toLocaleString(
-            "en-IN",
-            {
-                day: "2-digit",
-                month: "short",
-                year: "numeric",
-                hour: "2-digit",
-                minute: "2-digit"
-            }
-        );
+      <div className="grid grid-cols-1 gap-3
+        min-[420px]:grid-cols-2 xl:grid-cols-4">
 
-    };
+        {statistics.map((stat) => {
+          const Icon = stat.icon;
 
+          return (
+            <div
+              key={stat.title}
+              className="flex items-center justify-between
+                gap-2 rounded-lg border border-zinc-200
+                bg-white px-4 py-3"
+            >
 
-    const selectStyle = `
-        rounded-lg border border-zinc-200
-        bg-white px-3 py-2.5 text-sm
-        text-zinc-600 outline-none
-        focus:border-indigo-500
-        focus:ring-2 focus:ring-indigo-100
-    `;
+              <div>
+                <p className="text-[12px] font-medium
+                  text-zinc-500">
+                  {stat.title}
+                </p>
 
+                <p className="mt-1 text-[25px]
+                  font-semibold leading-tight
+                  text-zinc-900 tabular-nums">
+                  {loading || error ? "—" : stat.value}
+                </p>
+              </div>
 
-    return (
-
-        <div className="space-y-6">
-
-
-            {/* PAGE HEADING */}
-
-            <div className="flex flex-wrap items-center
-                justify-between gap-4">
-
-                <div>
-
-                    <h1 className="text-2xl font-semibold
-                        tracking-tight text-zinc-900">
-
-                        All Tickets
-
-                    </h1>
-
-                    <p className="mt-2 text-sm text-zinc-500">
-
-                        Monitor IT support requests across
-                        the organization.
-
-                    </p>
-
-                </div>
-
-                <button
-                    type="button"
-                    onClick={fetchTickets}
-                    disabled={loading}
-                    className="inline-flex items-center
-                        gap-2 rounded-lg border
-                        border-zinc-200 bg-white
-                        px-4 py-2.5 text-sm
-                        font-medium text-zinc-600
-                        hover:bg-indigo-50
-                        hover:text-indigo-700
-                        disabled:opacity-50"
-                >
-
-                    <RefreshCw
-                        size={16}
-                        className={
-                            loading ? "animate-spin" : ""
-                        }
-                    />
-
-                    Refresh
-
-                </button>
+              <div
+                style={{
+                  backgroundColor: stat.background,
+                  color: stat.color
+                }}
+                className="flex h-9 w-9 shrink-0
+                  items-center justify-center rounded-md"
+              >
+                <Icon size={18} strokeWidth={1.8} />
+              </div>
 
             </div>
+          );
+        })}
 
+      </div>
 
-            {/* STATISTICS */}
+      {/* Unassigned warning */}
 
-            <div className="grid grid-cols-1 gap-5
-                sm:grid-cols-2 xl:grid-cols-4">
+      {!loading && !error && unassigned.length > 0 && (
 
-                {statistics.map((stat) => (
+        <div className="flex items-center gap-3
+          rounded-lg border border-amber-200
+          bg-amber-50 px-3.5 py-3">
 
-                    <StatCard
-                        key={stat.title}
-                        {...stat}
-                        value={
-                            loading || error
-                                ? "—"
-                                : stat.value
-                        }
-                    />
+          <AlertCircle
+            size={19}
+            className="shrink-0 text-amber-600"
+          />
 
-                ))}
+          <div>
+            <p className="text-[12px] font-semibold
+              text-amber-800">
 
-            </div>
+              {unassigned.length} ticket(s) awaiting assignment
 
+            </p>
 
-            {/* UNASSIGNED TICKET WARNING */}
+            <p className="mt-0.5 text-[11px]
+              text-amber-700">
 
-            {!loading && !error &&
-                unassignedTickets > 0 && (
+              Check technician availability and expertise.
+              Assignment is handled automatically.
 
-                <div className="flex items-start gap-3
-                    rounded-xl border border-amber-200
-                    bg-amber-50 p-4">
-
-                    <AlertCircle
-                        size={21}
-                        className="shrink-0 text-amber-600"
-                    />
-
-                    <div>
-
-                        <h3 className="text-sm
-                            font-semibold text-amber-800">
-
-                            {unassignedTickets}{" "}
-                            {unassignedTickets === 1
-                                ? "ticket is"
-                                : "tickets are"}{" "}
-                            awaiting assignment
-
-                        </h3>
-
-                        <p className="mt-1 text-xs
-                            leading-relaxed text-amber-700">
-
-                            Review technician availability
-                            and category expertise. Tickets
-                            without a suitable technician
-                            remain unassigned.
-
-                        </p>
-
-                    </div>
-
-                </div>
-
-            )}
-
-
-            {/* SEARCH AND FILTERS */}
-
-            <section className="space-y-4 rounded-xl
-                border border-zinc-200 bg-white p-5">
-
-
-                {/* SEARCH */}
-
-                <div className="relative">
-
-                    <Search
-                        size={18}
-                        className="absolute left-3 top-1/2
-                            -translate-y-1/2 text-zinc-400"
-                    />
-
-                    <input
-                        type="text"
-                        aria-label="Search tickets"
-                        value={search}
-                        onChange={(e) =>
-                            setSearch(e.target.value)
-                        }
-                        placeholder="Search by ticket ID, summary, employee or technician..."
-                        className="w-full rounded-lg border
-                            border-zinc-200 py-3 pl-10 pr-10
-                            text-sm outline-none
-                            focus:border-indigo-500
-                            focus:ring-2 focus:ring-indigo-100"
-                    />
-
-                    {search && (
-
-                        <button
-                            type="button"
-                            aria-label="Clear search"
-                            onClick={() => setSearch("")}
-                            className="absolute right-3 top-1/2
-                                -translate-y-1/2 text-zinc-400"
-                        >
-
-                            <X size={17} />
-
-                        </button>
-
-                    )}
-
-                </div>
-
-
-                {/* FILTER OPTIONS */}
-
-                <div className="flex flex-wrap
-                    items-center gap-3">
-
-
-                    {/* STATUS */}
-
-                    <select
-                        aria-label="Filter by status"
-                        value={statusFilter}
-                        onChange={(e) =>
-                            setStatusFilter(e.target.value)
-                        }
-                        className={selectStyle}
-                    >
-
-                        <option value="All">
-                            All Status
-                        </option>
-
-                        {[
-                            "Open",
-                            "Assigned",
-                            "In Progress",
-                            "Resolved"
-                        ].map((status) => (
-
-                            <option
-                                key={status}
-                                value={status}
-                            >
-
-                                {status}
-
-                            </option>
-
-                        ))}
-
-                    </select>
-
-
-                    {/* PRIORITY */}
-
-                    <select
-                        aria-label="Filter by priority"
-                        value={priorityFilter}
-                        onChange={(e) =>
-                            setPriorityFilter(e.target.value)
-                        }
-                        className={selectStyle}
-                    >
-
-                        <option value="All">
-                            All Priorities
-                        </option>
-
-                        {[
-                            "Critical",
-                            "High",
-                            "Medium",
-                            "Low"
-                        ].map((priority) => (
-
-                            <option
-                                key={priority}
-                                value={priority}
-                            >
-
-                                {priority}
-
-                            </option>
-
-                        ))}
-
-                    </select>
-
-
-                    {/* CATEGORY */}
-
-                    <select
-                        aria-label="Filter by category"
-                        value={categoryFilter}
-                        onChange={(e) =>
-                            setCategoryFilter(e.target.value)
-                        }
-                        className={selectStyle}
-                    >
-
-                        <option value="All">
-                            All Categories
-                        </option>
-
-                        {TICKET_CATEGORIES.map((category) => (
-
-                            <option
-                                key={category}
-                                value={category}
-                            >
-
-                                {category}
-
-                            </option>
-
-                        ))}
-
-                    </select>
-
-
-                    {/* SORT */}
-
-                    <select
-                        aria-label="Sort tickets"
-                        value={sortBy}
-                        onChange={(e) =>
-                            setSortBy(e.target.value)
-                        }
-                        className={selectStyle}
-                    >
-
-                        <option value="Newest">
-                            Newest First
-                        </option>
-
-                        <option value="Oldest">
-                            Oldest First
-                        </option>
-
-                        <option value="Priority">
-                            Highest Priority
-                        </option>
-
-                    </select>
-
-
-                    <button
-                        type="button"
-                        onClick={resetFilters}
-                        className="text-sm font-medium
-                            text-indigo-600 hover:underline"
-                    >
-
-                        Clear Filters
-
-                    </button>
-
-                </div>
-
-            </section>
-
-
-            {/* TICKETS TABLE */}
-
-            <section className="overflow-hidden
-                rounded-xl border border-zinc-200 bg-white">
-
-                <div className="flex flex-wrap items-center
-                    justify-between gap-3 p-5">
-
-                    <div>
-
-                        <h2 className="font-semibold
-                            text-zinc-900">
-
-                            Support Tickets
-
-                        </h2>
-
-                        <p className="mt-1 text-xs
-                            text-zinc-500">
-
-                            Organization-wide ticket monitoring.
-
-                        </p>
-
-                    </div>
-
-                    {!loading && !error && (
-
-                        <span className="text-sm text-zinc-500">
-
-                            Showing {filteredTickets.length}
-                            {" "}of {tickets.length} tickets
-
-                        </span>
-
-                    )}
-
-                </div>
-
-
-                {/* LOADING */}
-
-                {loading ? (
-
-                    <div className="flex items-center
-                        justify-center gap-3 border-t
-                        border-zinc-100 py-20
-                        text-sm text-zinc-500">
-
-                        <LoaderCircle
-                            size={24}
-                            className="animate-spin text-indigo-600"
-                        />
-
-                        Loading tickets...
-
-                    </div>
-
-                ) : error ? (
-
-                    <div className="flex flex-col
-                        items-center gap-3 border-t
-                        border-zinc-100 py-20">
-
-                        <AlertCircle
-                            size={30}
-                            className="text-red-500"
-                        />
-
-                        <p className="text-sm text-zinc-600">
-
-                            {error}
-
-                        </p>
-
-                        <button
-                            onClick={fetchTickets}
-                            className="text-sm font-medium
-                                text-indigo-600 hover:underline"
-                        >
-
-                            Try again
-
-                        </button>
-
-                    </div>
-
-                ) : filteredTickets.length === 0 ? (
-
-                    <div className="flex flex-col
-                        items-center gap-3 border-t
-                        border-zinc-100 py-20">
-
-                        <div className="flex h-16 w-16
-                            items-center justify-center
-                            rounded-xl bg-indigo-50
-                            text-indigo-600">
-
-                            <ClipboardList size={30} />
-
-                        </div>
-
-                        <h3 className="font-medium
-                            text-zinc-800">
-
-                            {tickets.length === 0
-                                ? "No tickets yet"
-                                : "No matching tickets"}
-
-                        </h3>
-
-                        <p className="text-sm text-zinc-500">
-
-                            {tickets.length === 0
-                                ? "Employee tickets will appear here."
-                                : "Try changing your search or filters."}
-
-                        </p>
-
-                    </div>
-
-                ) : (
-
-                    <div className="overflow-x-auto">
-
-                        <table className="w-full
-                            whitespace-nowrap text-left text-sm">
-
-                            <thead className="border-y
-                                border-zinc-200 bg-zinc-50
-                                text-xs text-zinc-500">
-
-                                <tr>
-
-                                    {[
-                                        "Ticket ID",
-                                        "Subject",
-                                        "Employee",
-                                        "Category",
-                                        "Priority",
-                                        "Status",
-                                        "Assigned To",
-                                        "Action"
-                                    ].map((heading) => (
-
-                                        <th
-                                            key={heading}
-                                            className="px-5 py-4"
-                                        >
-
-                                            {heading}
-
-                                        </th>
-
-                                    ))}
-
-                                </tr>
-
-                            </thead>
-
-                            <tbody className="divide-y
-                                divide-zinc-100">
-
-                                {filteredTickets.map((ticket) => (
-
-                                    <TicketRow
-                                        key={ticket._id}
-                                        ticket={ticket}
-                                        expanded={
-                                            expandedTicket === ticket._id
-                                        }
-                                        onToggle={() =>
-                                            setExpandedTicket(
-                                                expandedTicket === ticket._id
-                                                    ? null
-                                                    : ticket._id
-                                            )
-                                        }
-                                        formatDate={formatDate}
-                                    />
-
-                                ))}
-
-                            </tbody>
-
-                        </table>
-
-                    </div>
-
-                )}
-
-            </section>
+            </p>
+          </div>
 
         </div>
 
-    );
+      )}
 
-};
+      <section className="overflow-hidden rounded-lg
+        border border-zinc-200 bg-white">
 
+        {/* Filters */}
 
-// INDIVIDUAL TICKET ROW
+        <div className="space-y-3 border-b
+          border-zinc-200 p-3">
 
-const TicketRow = ({
-    ticket,
-    expanded,
-    onToggle,
-    formatDate
-}) => {
+          <div className="flex flex-wrap items-center gap-2">
 
-    return (
+            <div className="relative min-w-[180px] flex-1">
 
-        <>
+              <Search
+                size={15}
+                className="absolute left-3 top-1/2
+                  -translate-y-1/2 text-zinc-400"
+              />
 
-            <tr className={
-                expanded
-                    ? "bg-indigo-50/40"
-                    : "hover:bg-zinc-50"
-            }>
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label="Search tickets"
+                placeholder="Search tickets, employees, system IDs..."
+                className="h-9 w-full rounded-md
+                  border border-zinc-200 pl-9 pr-3
+                  text-[12px] outline-none
+                  focus:border-indigo-500
+                  focus:ring-2 focus:ring-indigo-100"
+              />
 
+            </div>
 
-                {/* TICKET ID */}
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              aria-label="Sort tickets"
+              className={filterStyle}
+            >
+              <option value="newest">Newest First</option>
+              <option value="oldest">Oldest First</option>
+              <option value="priority">Highest Priority</option>
+            </select>
 
-                <td
-                    title={ticket.ticketId}
-                    className="px-5 py-4 text-xs
-                        font-medium text-indigo-700"
-                >
+          </div>
 
-                    {ticket.ticketId?.length > 18
-                        ? `${ticket.ticketId.slice(0, 18)}...`
-                        : ticket.ticketId}
+          <div className="flex flex-wrap items-center gap-2">
 
-                </td>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter by status"
+              className={filterStyle}
+            >
+              <option value="All">All Status</option>
 
+              {statuses.map((status) => (
+                <option key={status} value={status}>
+                  {status}
+                </option>
+              ))}
+            </select>
 
-                {/* SUMMARY */}
+            <select
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value)}
+              aria-label="Filter by priority"
+              className={filterStyle}
+            >
+              <option value="All">All Priorities</option>
 
-                <td className="max-w-[240px]
-                    truncate px-5 py-4
-                    font-medium text-zinc-800">
+              {priorities.map((priority) => (
+                <option key={priority} value={priority}>
+                  {priority}
+                </option>
+              ))}
+            </select>
 
-                    {ticket.summary}
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              aria-label="Filter by category"
+              className={filterStyle}
+            >
+              <option value="All">All Categories</option>
 
-                </td>
+              {TICKET_CATEGORIES.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
 
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="px-2 text-[12px] font-medium
+                text-indigo-600 hover:underline"
+            >
+              Clear Filters
+            </button>
 
-                {/* EMPLOYEE */}
+            {!loading && !error && (
+              <span className="ml-auto text-[11px]
+                text-zinc-500">
 
-                <td className="px-5 py-4
-                    text-xs text-zinc-600">
+                {filteredTickets.length} of {tickets.length} tickets
 
-                    {ticket.createdBy?.name || "Unknown"}
+              </span>
+            )}
 
-                </td>
+          </div>
 
+        </div>
 
-                {/* CATEGORY */}
+        {/* Table states */}
 
-                <td className="px-5 py-4
-                    text-xs text-zinc-600">
+        {loading ? (
 
-                    {ticket.category}
+          <div className="flex items-center justify-center
+            gap-2 py-12 text-[13px] text-zinc-500">
 
-                </td>
+            <LoaderCircle
+              size={19}
+              className="animate-spin text-indigo-600"
+            />
 
+            Loading tickets...
 
-                {/* PRIORITY */}
+          </div>
 
-                <td className="px-5 py-4">
+        ) : error ? (
 
-                    <TicketPriority
-                        priority={ticket.priority}
-                    />
+          <div className="flex flex-col items-center
+            gap-2 px-4 py-12 text-center">
 
-                </td>
+            <AlertCircle
+              size={25}
+              className="text-red-500"
+            />
 
+            <p className="text-[13px] text-zinc-600">
+              {error}
+            </p>
 
-                {/* STATUS */}
+            <button
+              onClick={fetchTickets}
+              className="text-[12px] font-medium
+                text-indigo-600 hover:underline"
+            >
+              Try again
+            </button>
 
-                <td className="px-5 py-4">
+          </div>
 
-                    <TicketStatus
-                        status={ticket.status}
-                    />
+        ) : filteredTickets.length === 0 ? (
 
-                </td>
+          <div className="flex flex-col items-center
+            gap-2 py-12">
 
+            <div className="flex h-11 w-11 items-center
+              justify-center rounded-lg
+              bg-indigo-50 text-indigo-600">
+              <ClipboardList size={23} />
+            </div>
 
-                {/* TECHNICIAN */}
+            <p className="text-[13px] font-medium
+              text-zinc-800">
+              No tickets found
+            </p>
 
-                <td className="px-5 py-4 text-xs">
+            <p className="text-[12px] text-zinc-500">
+              {tickets.length === 0
+                ? "Submitted tickets will appear here."
+                : "Try changing your search or filters."}
+            </p>
 
-                    {ticket.assignedTo?.name ? (
+          </div>
 
-                        <span className="font-medium
-                            text-zinc-700">
+        ) : (
 
-                            {ticket.assignedTo.name}
+          <div className="overflow-x-auto">
 
-                        </span>
+            <table className="w-full whitespace-nowrap
+              text-left text-[12px]">
 
-                    ) : (
-
-                        <span className="text-amber-600">
-
-                            Unassigned
-
-                        </span>
-
-                    )}
-
-                </td>
-
-
-                {/* ACTION */}
-
-                <td className="px-5 py-4">
-
-                    <button
-                        type="button"
-                        onClick={onToggle}
-                        aria-expanded={expanded}
-                        className="inline-flex items-center
-                            gap-1.5 rounded-lg border
-                            border-zinc-200 bg-white
-                            px-3 py-2 text-xs
-                            font-medium text-indigo-600
-                            hover:bg-indigo-50"
-                    >
-
-                        <Eye size={15} />
-
-                        {expanded ? "Hide" : "View"}
-
-                        <ChevronDown
-                            size={13}
-                            className={
-                                expanded ? "rotate-180" : ""
-                            }
-                        />
-
-                    </button>
-
-                </td>
-
-            </tr>
-
-
-            {/* EXPANDED TICKET DETAILS */}
-
-            {expanded && (
+              <thead className="border-b border-zinc-200
+                bg-[#FAFAFA] text-[11px] text-zinc-500">
 
                 <tr>
+                  {[
+                    "Ticket ID",
+                    "Subject",
+                    "Employee",
+                    "Category",
+                    "Priority",
+                    "Technician",
+                    "Status",
+                    "Created",
+                    "Action"
+                  ].map((heading) => (
 
-                    <td
-                        colSpan={8}
-                        className="whitespace-normal
-                            bg-zinc-50 p-6"
+                    <th
+                      key={heading}
+                      className="px-3 py-3 font-medium"
                     >
+                      {heading}
+                    </th>
 
-                        <div className="space-y-6">
+                  ))}
+                </tr>
 
+              </thead>
 
-                            {/* TICKET ID */}
+              <tbody className="divide-y divide-zinc-100">
 
-                            <div>
+                {filteredTickets.map((ticket) => {
 
-                                <p className="text-xs
-                                    text-zinc-500">
+                  const expanded =
+                    expandedTicket === ticket._id;
 
-                                    Full Ticket ID
+                  return (
+                    <Fragment key={ticket._id}>
 
-                                </p>
+                      <tr className={
+                        expanded
+                          ? "bg-indigo-50/50"
+                          : "hover:bg-zinc-50"
+                      }>
 
-                                <p className="mt-1 break-all
-                                    text-sm font-medium
-                                    text-indigo-700">
+                        <td
+                          title={ticket.ticketId}
+                          className="px-3 py-3 text-[11px]
+                            font-medium text-indigo-600"
+                        >
+                          {ticket.ticketId?.length > 14
+                            ? `${ticket.ticketId.slice(0, 14)}...`
+                            : ticket.ticketId}
+                        </td>
 
-                                    {ticket.ticketId}
+                        <td
+                          title={ticket.summary}
+                          className="max-w-[180px] truncate
+                            px-3 py-3 font-medium
+                            text-zinc-800"
+                        >
+                          {ticket.summary}
+                        </td>
 
-                                </p>
+                        <td className="px-3 py-3 text-zinc-600">
+                          {ticket.createdBy?.name || "—"}
+                        </td>
 
-                            </div>
+                        <td className="px-3 py-3 text-zinc-600">
+                          {ticket.category}
+                        </td>
 
+                        <td className="px-3 py-3">
+                          <TicketPriority
+                            priority={ticket.priority}
+                          />
+                        </td>
 
-                            {/* ISSUE DESCRIPTION */}
+                        <td className="px-3 py-3">
 
-                            <div>
+                          <span className={
+                            ticket.assignedTo
+                              ? "text-zinc-600"
+                              : "font-medium text-amber-600"
+                          }>
+                            {ticket.assignedTo?.name ||
+                              "Unassigned"}
+                          </span>
 
-                                <h3 className="text-sm
-                                    font-semibold text-zinc-800">
+                        </td>
+
+                        <td className="px-3 py-3">
+                          <TicketStatus
+                            status={ticket.status}
+                          />
+                        </td>
+
+                        <td className="px-3 py-3 text-zinc-500">
+                          {formatDate(ticket.createdAt)}
+                        </td>
+
+                        <td className="px-3 py-3">
+
+                          <button
+                            type="button"
+                            aria-expanded={expanded}
+                            onClick={() =>
+                              setExpandedTicket(
+                                expanded ? null : ticket._id
+                              )
+                            }
+                            className="inline-flex items-center
+                              gap-1.5 rounded-md border
+                              border-zinc-200 bg-white
+                              px-2.5 py-1.5 text-[11px]
+                              font-medium text-indigo-600
+                              hover:bg-indigo-50"
+                          >
+
+                            <Eye size={13} />
+
+                            {expanded ? "Hide" : "View"}
+
+                            <ChevronDown
+                              size={12}
+                              className={
+                                expanded ? "rotate-180" : ""
+                              }
+                            />
+
+                          </button>
+
+                        </td>
+
+                      </tr>
+
+                      {/* Expanded details */}
+
+                      {expanded && (
+
+                        <tr>
+                          <td
+                            colSpan={9}
+                            className="whitespace-normal
+                              bg-zinc-50 p-4"
+                          >
+
+                            <div className="space-y-4">
+
+                              <DetailItem
+                                label="Full Ticket ID"
+                                value={ticket.ticketId}
+                              />
+
+                              <div className="grid gap-4
+                                lg:grid-cols-2">
+
+                                <div>
+
+                                  <h3 className="mb-1.5
+                                    text-[13px] font-semibold
+                                    text-zinc-800">
+
+                                    Original Employee Report
+
+                                  </h3>
+
+                                  <p className="whitespace-pre-wrap
+                                    break-words text-[12px]
+                                    leading-relaxed text-zinc-600">
+
+                                    {ticket.originalIssue || "—"}
+
+                                  </p>
+
+                                </div>
+
+                                <div>
+
+                                  <h3 className="mb-1.5
+                                    text-[13px] font-semibold
+                                    text-zinc-800">
 
                                     Issue Description
 
-                                </h3>
+                                  </h3>
 
-                                <p className="mt-2
-                                    whitespace-pre-wrap
-                                    break-words text-sm
+                                  <p className="whitespace-pre-wrap
+                                    break-words text-[12px]
                                     leading-relaxed text-zinc-600">
 
                                     {ticket.description}
 
-                                </p>
+                                  </p>
 
-                            </div>
+                                </div>
 
+                              </div>
 
-                            {/* ORIGINAL EMPLOYEE INPUT */}
+                              {/* Employee and ticket information */}
 
-                            <div>
-
-                                <h3 className="text-sm
-                                    font-semibold text-zinc-800">
-
-                                    Original Employee Report
-
-                                </h3>
-
-                                <p className="mt-2
-                                    whitespace-pre-wrap
-                                    break-words text-sm
-                                    leading-relaxed text-zinc-600">
-
-                                    {ticket.originalIssue}
-
-                                </p>
-
-                            </div>
-
-
-                            {/* ADDITIONAL DETAILS */}
-
-                            <div className="grid grid-cols-1
-                                gap-4 rounded-xl border
-                                border-zinc-200 bg-white p-5
-                                sm:grid-cols-2 lg:grid-cols-4">
+                              <div className="grid grid-cols-2
+                                gap-4 rounded-md border
+                                border-zinc-200 bg-white p-3
+                                lg:grid-cols-4">
 
                                 {[
-
-                                    [
-                                        "Employee",
-                                        ticket.createdBy?.name
-                                    ],
-
-                                    [
-                                        "Employee Email",
-                                        ticket.createdBy?.email
-                                    ],
-
-                                    [
-                                        "Assigned Technician",
-                                        ticket.assignedTo?.name ||
-                                            "Unassigned"
-                                    ],
-
-                                    [
-                                        "Category",
-                                        ticket.category
-                                    ],
-
-                                    [
-                                        "Impact",
-                                        ticket.impact
-                                    ],
-
-                                    [
-                                        "Urgency",
-                                        ticket.urgency
-                                    ],
-
-                                    [
-                                        "Created At",
-                                        formatDate(ticket.createdAt)
-                                    ],
-
-                                    [
-                                        "Assigned At",
-                                        formatDate(ticket.assignedAt)
-                                    ],
-
-                                    [
-                                        "Last Updated",
-                                        formatDate(ticket.updatedAt)
-                                    ],
-
-                                    [
-                                        "Resolved At",
-                                        formatDate(ticket.resolvedAt)
-                                    ]
-
+                                  ["Employee", ticket.createdBy?.name],
+                                  ["Employee ID", ticket.createdBy?.employeeId],
+                                  ["Employee Email", ticket.createdBy?.email],
+                                  ["Department", ticket.createdBy?.department],
+                                  [
+                                    "Assigned Technician",
+                                    ticket.assignedTo?.name || "Unassigned"
+                                  ],
+                                  ["Assigned On", formatDate(ticket.assignedAt)],
+                                  ["Impact", ticket.impact],
+                                  ["Urgency", ticket.urgency],
+                                  ["Created On", formatDate(ticket.createdAt)],
+                                  ["Last Updated", formatDate(ticket.updatedAt)]
                                 ].map(([label, value]) => (
 
-                                    <div key={label}>
-
-                                        <p className="text-xs
-                                            text-zinc-500">
-
-                                            {label}
-
-                                        </p>
-
-                                        <p className="mt-1
-                                            break-words text-sm
-                                            font-medium text-zinc-800">
-
-                                            {value || "—"}
-
-                                        </p>
-
-                                    </div>
+                                  <DetailItem
+                                    key={label}
+                                    label={label}
+                                    value={value}
+                                  />
 
                                 ))}
 
-                            </div>
+                              </div>
 
+                              {/* Workstation information */}
 
-                            {/* TICKET LIFECYCLE */}
+                              <WorkstationDetails
+                                workstation={ticket.workstation}
+                                accent="#4338CA"
+                              />
 
-                            <div>
+                              {/* Progress */}
 
-                                <h3 className="mb-4 text-sm
-                                    font-semibold text-zinc-800">
+                              <div>
 
-                                    Ticket Progress
+                                <h3 className="mb-2 text-[13px]
+                                  font-semibold text-zinc-800">
+
+                                  Ticket Progress
 
                                 </h3>
 
                                 <div className="grid grid-cols-2
-                                    gap-3 md:grid-cols-4">
+                                  gap-2 sm:grid-cols-4">
 
-                                    {[
-                                        "Open",
-                                        "Assigned",
-                                        "In Progress",
-                                        "Resolved"
-                                    ].map((stage, index) => {
+                                  {statuses.map((status, index) => {
 
-                                        const currentIndex = [
-                                            "Open",
-                                            "Assigned",
-                                            "In Progress",
-                                            "Resolved"
-                                        ].indexOf(ticket.status);
+                                    const reached =
+                                      index <= statuses.indexOf(
+                                        ticket.status
+                                      );
 
-                                        const reached =
-                                            index <= currentIndex;
+                                    return (
+                                      <div
+                                        key={status}
+                                        className={`flex items-center
+                                          gap-2 rounded-md border
+                                          p-2.5 text-[11px]
+                                          ${reached
+                                            ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                                            : "border-zinc-200 bg-white text-zinc-400"
+                                          }`}
+                                      >
 
-                                        return (
+                                        {reached
+                                          ? <CircleCheck size={15} />
+                                          : <Clock3 size={15} />}
 
-                                            <div
-                                                key={stage}
-                                                className={`flex
-                                                    items-center gap-2
-                                                    rounded-lg border p-3
-                                                    ${
-                                                        reached
-                                                            ? "border-indigo-200 bg-indigo-50 text-indigo-700"
-                                                            : "border-zinc-200 bg-white text-zinc-400"
-                                                    }`}
-                                            >
+                                        {status}
 
-                                                {reached ? (
-
-                                                    <CircleCheck
-                                                        size={17}
-                                                    />
-
-                                                ) : (
-
-                                                    <Clock3
-                                                        size={17}
-                                                    />
-
-                                                )}
-
-                                                <span className="text-xs
-                                                    font-medium">
-
-                                                    {stage}
-
-                                                </span>
-
-                                            </div>
-
-                                        );
-
-                                    })}
+                                      </div>
+                                    );
+                                  })}
 
                                 </div>
+
+                              </div>
+
+                              {/* Resolution information */}
+
+                              {ticket.status === "Resolved" && (
+
+                                <div className="rounded-md
+                                  border border-green-200
+                                  bg-green-50 p-3">
+
+                                  <h3 className="mb-3 flex
+                                    items-center gap-2 text-[13px]
+                                    font-semibold text-green-800">
+
+                                    <CircleCheck size={16} />
+
+                                    Resolution Details
+
+                                  </h3>
+
+                                  <div className="mb-3">
+
+                                    <p className="mb-1.5
+                                      text-[11px] font-medium
+                                      text-green-800">
+
+                                      Resolution Method
+
+                                    </p>
+
+                                    <ResolutionMethod
+                                      method={ticket.resolutionMethod}
+                                    />
+
+                                  </div>
+
+                                  <p className="whitespace-pre-wrap
+                                    break-words text-[12px]
+                                    text-green-800">
+
+                                    {ticket.resolution ||
+                                      "No resolution details available."}
+
+                                  </p>
+
+                                  <p className="mt-2 text-[11px]
+                                    text-green-700">
+
+                                    Resolved on:{" "}
+                                    {formatDate(ticket.resolvedAt)}
+
+                                  </p>
+
+                                </div>
+
+                              )}
 
                             </div>
 
+                          </td>
+                        </tr>
 
-                            {/* UNASSIGNED INFORMATION */}
+                      )}
 
-                            {!ticket.assignedTo &&
-                                ticket.status === "Open" && (
+                    </Fragment>
+                  );
+                })}
 
-                                <div className="flex items-start
-                                    gap-3 rounded-lg
-                                    border border-amber-200
-                                    bg-amber-50 p-4">
+              </tbody>
 
-                                    <AlertCircle
-                                        size={18}
-                                        className="shrink-0
-                                            text-amber-600"
-                                    />
+            </table>
 
-                                    <p className="text-sm
-                                        text-amber-700">
+          </div>
 
-                                        This ticket is awaiting
-                                        automatic technician
-                                        assignment.
+        )}
 
-                                    </p>
+      </section>
 
-                                </div>
-
-                            )}
-
-
-                            {/* RESOLUTION DETAILS */}
-
-                            {ticket.status === "Resolved" && (
-
-                                <div className="rounded-xl
-                                    border border-green-200
-                                    bg-green-50 p-5">
-
-                                    <h3 className="flex
-                                        items-center gap-2
-                                        text-sm font-semibold
-                                        text-green-800">
-
-                                        <CircleCheck size={19} />
-
-                                        Resolution Details
-
-                                    </h3>
-
-                                    <p className="mt-3
-                                        whitespace-pre-wrap
-                                        break-words text-sm
-                                        leading-relaxed text-green-800">
-
-                                        {ticket.resolution ||
-                                            "No resolution details available."}
-
-                                    </p>
-
-                                    <p className="mt-3
-                                        text-xs text-green-700">
-
-                                        Resolved by:{" "}
-                                        {ticket.assignedTo?.name ||
-                                            "Unknown"}
-
-                                    </p>
-
-                                    <p className="mt-1
-                                        text-xs text-green-700">
-
-                                        Resolved on:{" "}
-                                        {formatDate(ticket.resolvedAt)}
-
-                                    </p>
-
-                                </div>
-
-                            )}
-
-                        </div>
-
-                    </td>
-
-                </tr>
-
-            )}
-
-        </>
-
-    );
-
+    </div>
+  );
 };
-
 
 export default AllTickets;

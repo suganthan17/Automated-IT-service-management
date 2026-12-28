@@ -1,154 +1,335 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import {
+  Routes,
+  Route,
+  Navigate
+} from "react-router-dom";
 
 // Authentication
+
 import Login from "./pages/auth/Login";
+
 import ProtectedRoute from "./routes/ProtectedRoute";
 import PublicRoute from "./routes/PublicRoute";
 
 // Layouts
+
 import AdminLayout from "./layouts/AdminLayout";
 import EmployeeLayout from "./layouts/EmployeeLayout";
 import TechnicianLayout from "./layouts/TechnicianLayout";
 
-// Admin Pages
+// Admin pages
+
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import Technicians from "./pages/admin/Technicians";
 import AllTickets from "./pages/admin/AllTickets";
 
-// Employee Pages
+// Employee pages
+
 import EmployeeDashboard from "./pages/employee/EmployeeDashboard";
 import RaiseTicket from "./pages/employee/RaiseTicket";
 import MyTickets from "./pages/employee/MyTickets";
+import AIHelpdesk from "./pages/employee/AIHelpdesk";
+import MyProfile from "./pages/employee/MyProfile";
 
-// Technician Pages
+// Technician pages
+
 import TechnicianDashboard from "./pages/technician/TechnicianDashboard";
 import TechnicianTickets from "./pages/technician/TechnicianTickets";
 
-// Placeholder for upcoming modules
 
-const Placeholder = ({ title }) => {
+// Placeholder for pending modules
+
+const Placeholder = ({
+  title,
+  description = "This module is currently under development."
+}) => {
+
   return (
-    <div className="space-y-5">
-      <h1 className="text-2xl font-semibold text-zinc-900">{title}</h1>
+    <div className="space-y-4">
 
-      <div
-        className="flex min-h-[300px]
-                flex-col items-center justify-center
-                rounded-xl border border-zinc-200
-                bg-white p-8"
-      >
-        <h2 className="text-lg font-semibold text-zinc-700">Coming Soon</h2>
+      <div>
 
-        <p className="mt-2 text-sm text-zinc-500">
-          This module is currently under development.
+        <h1 className="text-[22px] font-semibold
+          tracking-tight text-zinc-900">
+
+          {title}
+
+        </h1>
+
+        <p className="mt-1 text-[13px] text-zinc-500">
+
+          {description}
+
         </p>
+
       </div>
+
+      <div className="rounded-lg border
+        border-zinc-200 bg-white p-6">
+
+        <p className="text-[13px] text-zinc-500">
+
+          Coming soon.
+
+        </p>
+
+      </div>
+
     </div>
   );
 };
 
+
 const App = () => {
+
   return (
     <Routes>
-      {/* DEFAULT ROUTE */}
 
-      <Route path="/" element={<Navigate to="/login" replace />} />
+      {/* Default route */}
 
-      {/* PUBLIC ROUTES */}
+      <Route
+        path="/"
+        element={<Navigate to="/login" replace />}
+      />
+
+
+      {/* Public routes */}
 
       <Route element={<PublicRoute />}>
-        <Route path="/login" element={<Login />} />
+
+        <Route
+          path="/login"
+          element={<Login />}
+        />
+
       </Route>
 
-      {/* ADMIN ROUTES */}
 
-      <Route element={<ProtectedRoute allowedRoles={["admin"]} />}>
-        <Route path="/admin" element={<AdminLayout />}>
-          <Route index element={<AdminDashboard />} />
+      {/* ADMIN PORTAL */}
 
-          <Route path="tickets" element={<AllTickets />} />
+      <Route
+        element={
+          <ProtectedRoute allowedRoles={["admin"]} />
+        }
+      >
 
-          <Route path="technicians" element={<Technicians />} />
+        <Route
+          path="/admin"
+          element={<AdminLayout />}
+        >
+
+          <Route
+            index
+            element={<AdminDashboard />}
+          />
+
+          <Route
+            path="tickets"
+            element={<AllTickets />}
+          />
+
+          <Route
+            path="technicians"
+            element={<Technicians />}
+          />
 
           <Route
             path="employees"
-            element={<Placeholder title="Employee Management" />}
+            element={
+              <Placeholder
+                title="Employees"
+                description="Manage employee accounts and information."
+              />
+            }
           />
 
-          <Route path="analytics" element={<Placeholder title="Analytics" />} />
+          <Route
+            path="analytics"
+            element={
+              <Placeholder
+                title="Analytics"
+                description="Monitor IT support performance and trends."
+              />
+            }
+          />
 
-          <Route path="settings" element={<Placeholder title="Settings" />} />
+          <Route
+            path="settings"
+            element={
+              <Placeholder
+                title="Settings"
+                description="Manage platform preferences."
+              />
+            }
+          />
 
-          <Route path="*" element={<Navigate to="/admin" replace />} />
+          <Route
+            path="*"
+            element={<Navigate to="/admin" replace />}
+          />
+
         </Route>
+
       </Route>
 
-      {/* EMPLOYEE ROUTES */}
 
-      <Route element={<ProtectedRoute allowedRoles={["employee"]} />}>
-        <Route path="/employee" element={<EmployeeLayout />}>
-          <Route index element={<EmployeeDashboard />} />
+      {/* EMPLOYEE PORTAL */}
 
-          <Route path="raise-ticket" element={<RaiseTicket />} />
+      <Route
+        element={
+          <ProtectedRoute allowedRoles={["employee"]} />
+        }
+      >
 
-          <Route path="tickets" element={<MyTickets />} />
+        <Route
+          path="/employee"
+          element={<EmployeeLayout />}
+        >
+
+          <Route
+            index
+            element={<EmployeeDashboard />}
+          />
+
+          <Route
+            path="raise-ticket"
+            element={<RaiseTicket />}
+          />
+
+          <Route
+            path="tickets"
+            element={<MyTickets />}
+          />
 
           <Route
             path="helpdesk"
-            element={<Placeholder title="AI Helpdesk" />}
+            element={<AIHelpdesk />}
           />
 
           <Route
             path="notifications"
-            element={<Placeholder title="Notifications" />}
+            element={
+              <Placeholder
+                title="Notifications"
+                description="Stay updated on your support requests."
+              />
+            }
           />
 
-          <Route path="profile" element={<Placeholder title="My Profile" />} />
+          {/* New functional employee profile */}
 
-          <Route path="*" element={<Navigate to="/employee" replace />} />
+          <Route
+            path="profile"
+            element={<MyProfile />}
+          />
+
+          <Route
+            path="*"
+            element={<Navigate to="/employee" replace />}
+          />
+
         </Route>
+
       </Route>
 
-      {/* TECHNICIAN ROUTES */}
 
-      <Route element={<ProtectedRoute allowedRoles={["technician"]} />}>
-        <Route path="/technician" element={<TechnicianLayout />}>
-          <Route index element={<TechnicianDashboard />} />
+      {/* TECHNICIAN PORTAL */}
+
+      <Route
+        element={
+          <ProtectedRoute allowedRoles={["technician"]} />
+        }
+      >
+
+        <Route
+          path="/technician"
+          element={<TechnicianLayout />}
+        >
+
+          <Route
+            index
+            element={<TechnicianDashboard />}
+          />
 
           <Route
             path="assigned"
-            element={<TechnicianTickets status="Assigned" />}
+            element={
+              <TechnicianTickets
+                key="assigned"
+                status="Assigned"
+              />
+            }
           />
 
           <Route
             path="in-progress"
-            element={<TechnicianTickets status="In Progress" />}
+            element={
+              <TechnicianTickets
+                key="in-progress"
+                status="In Progress"
+              />
+            }
           />
 
           <Route
             path="completed"
-            element={<TechnicianTickets status="Resolved" />}
+            element={
+              <TechnicianTickets
+                key="completed"
+                status="Resolved"
+              />
+            }
           />
 
           <Route
             path="assistant"
-            element={<Placeholder title="AI Assistant" />}
+            element={
+              <Placeholder
+                title="AI Assistant"
+                description="Intelligent troubleshooting assistance for technicians."
+              />
+            }
           />
 
           <Route
             path="notifications"
-            element={<Placeholder title="Notifications" />}
+            element={
+              <Placeholder
+                title="Notifications"
+                description="View new assignments and support updates."
+              />
+            }
           />
 
-          <Route path="profile" element={<Placeholder title="My Profile" />} />
+          <Route
+            path="profile"
+            element={
+              <Placeholder
+                title="My Profile"
+                description="Manage your technician account."
+              />
+            }
+          />
 
-          <Route path="*" element={<Navigate to="/technician" replace />} />
+          <Route
+            path="*"
+            element={
+              <Navigate to="/technician" replace />
+            }
+          />
+
         </Route>
+
       </Route>
 
-      {/* INVALID ROUTES */}
 
-      <Route path="*" element={<Navigate to="/login" replace />} />
+      {/* Global fallback */}
+
+      <Route
+        path="*"
+        element={<Navigate to="/login" replace />}
+      />
+
     </Routes>
   );
 };

@@ -1,126 +1,111 @@
 
+import { Link, useLocation } from "react-router-dom";
 import { Menu, Bell } from "lucide-react";
-
-import {
-    Link,
-    useLocation
-} from "react-router-dom";
 
 import { useAuth } from "../../context/AuthContext";
 import Avatar from "../common/Avatar";
 
-const pageNames = {
-    "/employee": "Dashboard",
-    "/employee/raise-ticket": "Raise Ticket",
-    "/employee/tickets": "My Tickets",
-    "/employee/helpdesk": "AI Helpdesk",
-    "/employee/notifications": "Notifications",
-    "/employee/profile": "My Profile"
+const pageTitles = {
+  "/employee": "Dashboard",
+  "/employee/raise-ticket": "Raise Ticket",
+  "/employee/tickets": "My Tickets",
+  "/employee/helpdesk": "AI Helpdesk",
+  "/employee/notifications": "Notifications",
+  "/employee/profile": "My Profile"
 };
 
 const EmployeeHeader = ({ onMenuClick }) => {
 
-    const { user } = useAuth();
-    const location = useLocation();
+  const { user } = useAuth();
+  const location = useLocation();
 
-    const pageName =
-        pageNames[location.pathname] || "Employee Portal";
+  const title = pageTitles[location.pathname] || "Dashboard";
 
-    return (
+  return (
+    <header className="sticky top-0 z-30 flex h-[60px]
+      items-center justify-between border-b
+      border-zinc-200 bg-white px-4 sm:px-6">
 
-        <header className="sticky top-0 z-30
-            flex h-20 items-center justify-between
-            border-b border-zinc-200 bg-white
-            px-5 sm:px-8">
+      {/* Page title */}
 
-            {/* Page heading */}
+      <div className="flex items-center gap-3">
 
-            <div className="flex items-center gap-4">
+        <button
+          type="button"
+          onClick={onMenuClick}
+          aria-label="Open navigation"
+          className="rounded-md p-1.5 text-zinc-600
+            hover:bg-zinc-100 lg:hidden"
+        >
+          <Menu size={21} />
+        </button>
 
-                <button
-                    onClick={onMenuClick}
-                    aria-label="Open sidebar"
-                    className="rounded-lg p-2
-                        text-zinc-600 hover:bg-zinc-100
-                        lg:hidden"
-                >
+        <div>
 
-                    <Menu size={23} />
+          <p className="text-[11px] text-zinc-500">
+            Employee Portal
+          </p>
 
-                </button>
+          <h2 className="mt-0.5 text-[15px] font-semibold
+            leading-tight text-zinc-900">
 
-                <div>
+            {title}
 
-                    <p className="text-xs text-zinc-500">
-                        Employee Portal
-                    </p>
+          </h2>
 
-                    <h2 className="mt-1 text-lg
-                        font-semibold text-zinc-900">
+        </div>
 
-                        {pageName}
+      </div>
 
-                    </h2>
+      {/* Header actions */}
 
-                </div>
+      <div className="flex items-center gap-4">
 
-            </div>
+        <Link
+          to="/employee/notifications"
+          aria-label="Notifications"
+          className="flex h-8 w-8 items-center
+            justify-center rounded-md text-zinc-500
+            hover:bg-zinc-100 hover:text-[#0369A1]"
+        >
+          <Bell size={19} strokeWidth={1.8} />
+        </Link>
 
-            {/* Notifications and profile */}
+        <div className="h-7 w-px bg-zinc-200" />
 
-            <div className="flex items-center gap-4">
+        <Link
+          to="/employee/profile"
+          className="flex items-center gap-2.5"
+        >
 
-                <Link
-                    to="/employee/notifications"
-                    aria-label="Notifications"
-                    className="rounded-lg p-2
-                        text-zinc-500 hover:bg-sky-50
-                        hover:text-[#0369A1]"
-                >
+          <Avatar
+            user={user}
+            size={34}
+            color="#0369A1"
+            background="#E0F2FE"
+          />
 
-                    <Bell size={21} />
+          <div className="hidden sm:block">
 
-                </Link>
+            <p className="max-w-[160px] truncate
+              text-[13px] font-semibold text-zinc-800">
 
-                <div className="h-8 w-px bg-zinc-200" />
+              {user?.name || "Employee"}
 
-                <Link
-                    to="/employee/profile"
-                    aria-label="My profile"
-                    className="flex items-center gap-3"
-                >
+            </p>
 
-                    <Avatar
-                        user={user}
-                        size={42}
-                        color="#0369A1"
-                        background="#E0F2FE"
-                    />
+            <p className="text-[11px] text-zinc-500">
+              Employee
+            </p>
 
-                    <div className="hidden sm:block">
+          </div>
 
-                        <p className="max-w-40 truncate
-                            text-sm font-semibold
-                            text-zinc-800">
+        </Link>
 
-                            {user?.name || "Employee"}
+      </div>
 
-                        </p>
-
-                        <p className="text-xs text-zinc-500">
-                            Employee
-                        </p>
-
-                    </div>
-
-                </Link>
-
-            </div>
-
-        </header>
-
-    );
-
+    </header>
+  );
 };
 
 export default EmployeeHeader;

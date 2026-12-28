@@ -1,633 +1,546 @@
+import { useState, useEffect, useCallback } from "react";
 
 import {
-    useState,
-    useEffect,
-    useCallback
-} from "react";
-
-import {
-    UsersRound,
-    UserRoundCheck,
-    UserRoundX,
-    UserRoundPlus,
-    Search,
-    RefreshCw,
-    AlertCircle
+  UsersRound,
+  UserCheck,
+  UserX,
+  UserPlus,
+  Search,
+  RefreshCw,
+  AlertCircle
 } from "lucide-react";
 
-import StatCard from "../../components/common/StatCard";
-
-import TechnicianForm from
-    "../../components/admin/TechnicianForm";
-
-import TechnicianTable from
-    "../../components/admin/TechnicianTable";
-
 import {
-    getTechnicians,
-    createTechnician,
-    updateTechnician,
-    updateTechnicianStatus
+  getTechnicians,
+  createTechnician,
+  updateTechnician,
+  updateTechnicianStatus
 } from "../../api/technicianApi";
+
+import TechnicianForm from "../../components/admin/TechnicianForm";
+import TechnicianTable from "../../components/admin/TechnicianTable";
+
+import { TICKET_CATEGORIES } from "../../constants/ticketCategories";
 
 import notify from "../../utils/notify";
 
 const Technicians = () => {
 
-    const [technicians, setTechnicians] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [loadError, setLoadError] = useState("");
+  const [technicians, setTechnicians] = useState([]);
 
-    const [search, setSearch] = useState("");
-    const [statusFilter, setStatusFilter] = useState("all");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-    const [showForm, setShowForm] = useState(false);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [expertiseFilter, setExpertiseFilter] = useState("All");
 
-    const [editingTechnician, setEditingTechnician] =
-        useState(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [selectedTechnician, setSelectedTechnician] = useState(null);
 
-    const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [statusUpdating, setStatusUpdating] = useState(null);
 
-    const [statusUpdating, setStatusUpdating] =
-        useState(null);
+  // Fetch technicians
 
-    // Load technicians from MongoDB
+  const fetchTechnicians = useCallback(async () => {
 
-    const fetchTechnicians = useCallback(async () => {
+    try {
 
-        try {
+      setLoading(true);
+      setError("");
 
-            setLoading(true);
-            setLoadError("");
+      const response = await getTechnicians();
 
-            const response = await getTechnicians();
+      const data =
+        response.technicians ||
+        response.data ||
+        response;
 
-            const records = Array.isArray(response)
-                ? response
-                : response.technicians ??
-                  response.data?.technicians ??
-                  response.data;
+      if (!Array.isArray(data)) {
+        throw new Error("Invalid technician response.");
+      }
 
-            if (!Array.isArray(records)) {
+      setTechnicians(data);
 
-                throw new Error(
-                    "Unexpected technician API response."
-                );
+    } catch (error) {
 
-            }
+      const message =
+        error.response?.data?.message ||
+        "Unable to load technicians.";
 
-            setTechnicians(records);
+      setError(message);
 
-        } catch (error) {
+      notify.error("Loading failed", message);
 
-            const message =
-                error.response?.data?.message ||
-                error.message ||
-                "Unable to load technicians.";
+    } finally {
 
-            setLoadError(message);
+      setLoading(false);
 
-            notify.error(
-                "Loading failed",
-                message,
-                { id: "technicians-load-error" }
-            );
+    }
 
-        } finally {
+  }, []);
 
-            setLoading(false);
+  useEffect(() => {
+    fetchTechnicians();
+  }, [fetchTechnicians]);
 
-        }
+  // Statistics
 
-    }, []);
+  const statistics = [
+    {
+      title: "Total Technicians",
+      value: technicians.length,
+      icon: UsersRound,
+      color: "#4338CA",
+      background: "#EEF2FF"
+    },
+    {
+      title: "Active Technicians",
+      value: technicians.filter(
+        (technician) => technician.isActive
+      ).length,
+      icon: UserCheck,
+      color: "#15803D",
+      background: "#F0FDF4"
+    },
+    {
+      title: "Inactive Technicians",
+      value: technicians.filter(
+        (technician) => !technician.isActive
+      ).length,
+      icon: UserX,
+      color: "#B45309",
+      background: "#FFFBEB"
+    }
+  ];
 
-    useEffect(() => {
+  // Search and filters
 
-        fetchTechnicians();
+  const filteredTechnicians = technicians.filter(
+    (technician) => {
 
-    }, [fetchTechnicians]);
+      const query = search.trim().toLowerCase();
 
-    // Open add technician form
+      const matchesSearch = [
+        technician.name,
+        technician.email,
+        ...(technician.expertise || [])
+      ].some((value) =>
+        String(value || "")
+          .toLowerCase()
+          .includes(query)
+      );
 
-    const handleAdd = () => {
+      const matchesStatus =
+        statusFilter === "All" ||
+        (statusFilter === "Active" && technician.isActive) ||
+        (statusFilter === "Inactive" && !technician.isActive);
 
-        setEditingTechnician(null);
-        setShowForm(true);
+      const matchesExpertise =
+        expertiseFilter === "All" ||
+        technician.expertise?.includes(expertiseFilter);
 
-    };
+      return (
+        matchesSearch &&
+        matchesStatus &&
+        matchesExpertise
+      );
+    }
+  );
 
-    // Open edit technician form
+  // Open create form
 
-    const handleEdit = (technician) => {
+  const handleAdd = () => {
+    setSelectedTechnician(null);
+    setFormOpen(true);
+  };
 
-        setEditingTechnician(technician);
-        setShowForm(true);
+  // Open edit form
 
-    };
+  const handleEdit = (technician) => {
+    setSelectedTechnician(technician);
+    setFormOpen(true);
+  };
 
-    // Close form
+  // Close form
 
-    const handleCloseForm = () => {
+  const handleClose = () => {
+    if (saving) return;
 
-        if (saving) return;
+    setFormOpen(false);
+    setSelectedTechnician(null);
+  };
 
-        setShowForm(false);
-        setEditingTechnician(null);
+  // Create or update technician
 
-    };
+  const handleSave = async (data) => {
 
-    // Create or update technician
+    if (saving) return;
 
-    const handleSave = async (formData) => {
+    try {
 
-        if (saving) return;
+      setSaving(true);
 
-        setSaving(true);
+      if (selectedTechnician) {
 
-        try {
-
-            if (editingTechnician) {
-
-                const id =
-                    editingTechnician._id ||
-                    editingTechnician.id;
-
-                await updateTechnician(id, formData);
-
-            } else {
-
-                await createTechnician(formData);
-
-            }
-
-            const wasEditing = Boolean(editingTechnician);
-
-            setShowForm(false);
-            setEditingTechnician(null);
-
-            notify.success(
-
-                wasEditing
-                    ? "Technician updated"
-                    : "Technician added",
-
-                wasEditing
-                    ? "Details updated successfully."
-                    : "Account created successfully."
-
-            );
-
-            await fetchTechnicians();
-
-        } catch (error) {
-
-            notify.error(
-
-                editingTechnician
-                    ? "Update failed"
-                    : "Creation failed",
-
-                error.response?.data?.message ||
-                "Please try again."
-
-            );
-
-        } finally {
-
-            setSaving(false);
-
-        }
-
-    };
-
-    // Activate or deactivate technician
-
-    const handleToggleStatus = async (technician) => {
-
-        if (statusUpdating) return;
-
-        const id = technician._id || technician.id;
-
-        const nextStatus = !technician.isActive;
-
-        const confirmed = window.confirm(
-
-            nextStatus
-
-                ? `Activate ${technician.name}'s account?`
-
-                : `Deactivate ${technician.name}'s account? They will no longer be able to sign in.`
-
+        await updateTechnician(
+          selectedTechnician._id,
+          data
         );
 
-        if (!confirmed) return;
+        notify.success(
+          "Technician updated",
+          "Technician information has been saved."
+        );
 
-        setStatusUpdating(id);
+      } else {
 
-        try {
+        await createTechnician(data);
 
-            await updateTechnicianStatus(id, nextStatus);
+        notify.success(
+          "Technician created",
+          "New technician account has been created."
+        );
 
-            // Update local data after API success
+      }
 
-            setTechnicians((previous) =>
+      setFormOpen(false);
+      setSelectedTechnician(null);
 
-                previous.map((item) =>
+      await fetchTechnicians();
 
-                    (item._id || item.id) === id
+    } finally {
 
-                        ? {
-                            ...item,
-                            isActive: nextStatus
-                        }
+      setSaving(false);
 
-                        : item
+    }
 
-                )
+  };
 
-            );
+  // Activate or deactivate
 
-            notify.success(
+  const handleToggleStatus = async (technician) => {
 
-                nextStatus
-                    ? "Technician activated"
-                    : "Technician deactivated",
+    if (statusUpdating) return;
 
-                `${technician.name}'s account status has been updated.`
+    const nextStatus = !technician.isActive;
 
-            );
+    const message = nextStatus
+      ? `Activate ${technician.name}?`
+      : `Deactivate ${technician.name}? Existing assigned tickets will not be automatically reassigned.`;
 
-        } catch (error) {
+    if (!window.confirm(message)) {
+      return;
+    }
 
-            notify.error(
-                "Status update failed",
-                error.response?.data?.message ||
-                "Unable to update account status."
-            );
+    try {
 
-        } finally {
+      setStatusUpdating(technician._id);
 
-            setStatusUpdating(null);
+      await updateTechnicianStatus(
+        technician._id,
+        nextStatus
+      );
 
-        }
+      notify.success(
+        nextStatus
+          ? "Technician activated"
+          : "Technician deactivated",
+        `${technician.name}'s account status has been updated.`
+      );
 
-    };
+      await fetchTechnicians();
 
-    // Search and status filter
+    } catch (error) {
 
-    const filteredTechnicians = technicians.filter(
-        (technician) => {
+      notify.error(
+        "Status update failed",
+        error.response?.data?.message ||
+          "Unable to update technician status."
+      );
 
-            const searchTerm = search.trim().toLowerCase();
+    } finally {
 
-            const matchesSearch =
+      setStatusUpdating(null);
 
-                technician.name
-                    ?.toLowerCase()
-                    .includes(searchTerm) ||
+    }
 
-                technician.email
-                    ?.toLowerCase()
-                    .includes(searchTerm) ||
+  };
 
-                technician.expertise?.some(
-                    (category) =>
-                        category.toLowerCase()
-                            .includes(searchTerm)
-                );
+  const resetFilters = () => {
+    setSearch("");
+    setStatusFilter("All");
+    setExpertiseFilter("All");
+  };
 
-            const matchesStatus =
+  return (
+    <div className="space-y-4">
 
-                statusFilter === "all" ||
+      {/* Page heading */}
 
-                (statusFilter === "active" &&
-                    technician.isActive) ||
+      <div className="flex flex-wrap items-center
+        justify-between gap-3">
 
-                (statusFilter === "inactive" &&
-                    !technician.isActive);
+        <div>
 
-            return matchesSearch && matchesStatus;
+          <h1 className="text-[22px] font-semibold
+            tracking-tight text-zinc-900">
 
-        }
-    );
+            Technicians
 
-    // Statistics
+          </h1>
 
-    const totalTechnicians = technicians.length;
+          <p className="mt-1 text-[13px] text-zinc-500">
 
-    const activeTechnicians = technicians.filter(
-        (technician) => technician.isActive
-    ).length;
+            Manage technician accounts and expertise.
 
-    const inactiveTechnicians =
-        totalTechnicians - activeTechnicians;
-
-    const statistics = [
-
-        {
-            title: "Total Technicians",
-            value: totalTechnicians,
-            icon: UsersRound,
-            color: "#4338CA",
-            background: "#EEF2FF",
-            description: "All registered technicians"
-        },
-
-        {
-            title: "Active Technicians",
-            value: activeTechnicians,
-            icon: UserRoundCheck,
-            color: "#15803D",
-            background: "#F0FDF4",
-            description: "Enabled technician accounts"
-        },
-
-        {
-            title: "Inactive Technicians",
-            value: inactiveTechnicians,
-            icon: UserRoundX,
-            color: "#71717A",
-            background: "#F4F4F5",
-            description: "Disabled technician accounts"
-        }
-
-    ];
-
-    return (
-
-        <div className="space-y-7">
-
-            {/* Page heading */}
-
-            <div className="flex flex-wrap
-                items-center justify-between gap-4">
-
-                <div>
-
-                    <h1 className="text-2xl
-                        font-semibold tracking-tight
-                        text-zinc-900">
-
-                        Technician Management
-
-                    </h1>
-
-                    <p className="mt-2 text-sm
-                        text-zinc-500">
-
-                        Manage technician accounts
-                        and areas of expertise.
-
-                    </p>
-
-                </div>
-
-                <button
-                    type="button"
-                    onClick={handleAdd}
-                    disabled={Boolean(statusUpdating)}
-                    className="inline-flex items-center
-                        justify-center gap-2
-                        rounded-lg bg-[#4338CA]
-                        px-4 py-3 text-sm
-                        font-medium text-white
-                        transition-colors
-                        hover:bg-[#3730A3]
-                        disabled:opacity-50"
-                >
-
-                    <UserRoundPlus size={19} />
-
-                    Add Technician
-
-                </button>
-
-            </div>
-
-            {/* Statistics */}
-
-            <div className="grid grid-cols-1
-                gap-5 md:grid-cols-3">
-
-                {statistics.map((stat) => (
-
-                    <StatCard
-                        key={stat.title}
-                        {...stat}
-                        value={
-                            loading || loadError
-                                ? "—"
-                                : stat.value
-                        }
-                    />
-
-                ))}
-
-            </div>
-
-            {/* Technician list */}
-
-            <section className="overflow-hidden
-                rounded-xl border border-zinc-200
-                bg-white">
-
-                {/* Search and filters */}
-
-                <div className="flex flex-wrap
-                    items-center justify-between
-                    gap-4 p-5">
-
-                    <div className="relative
-                        w-full sm:max-w-[340px]">
-
-                        <Search
-                            size={18}
-                            className="absolute left-3.5
-                                top-1/2 -translate-y-1/2
-                                text-zinc-400"
-                        />
-
-                        <input
-                            type="search"
-                            value={search}
-                            onChange={(e) =>
-                                setSearch(e.target.value)
-                            }
-                            aria-label="Search technicians"
-                            placeholder="Search technicians..."
-                            className="h-10 w-full
-                                rounded-lg border
-                                border-zinc-200
-                                bg-white pl-10 pr-4
-                                text-sm text-zinc-700
-                                outline-none
-                                placeholder:text-zinc-400
-                                focus:border-indigo-500
-                                focus:ring-2
-                                focus:ring-indigo-100"
-                        />
-
-                    </div>
-
-                    <div className="flex
-                        items-center gap-3">
-
-                        <select
-                            value={statusFilter}
-                            onChange={(e) =>
-                                setStatusFilter(e.target.value)
-                            }
-                            aria-label="Filter by account status"
-                            className="h-10 rounded-lg
-                                border border-zinc-200
-                                bg-white px-3
-                                text-sm text-zinc-700
-                                outline-none
-                                focus:border-indigo-500"
-                        >
-
-                            <option value="all">
-                                All statuses
-                            </option>
-
-                            <option value="active">
-                                Active
-                            </option>
-
-                            <option value="inactive">
-                                Inactive
-                            </option>
-
-                        </select>
-
-                        <button
-                            type="button"
-                            onClick={fetchTechnicians}
-                            disabled={
-                                loading ||
-                                saving ||
-                                Boolean(statusUpdating)
-                            }
-                            title="Refresh technicians"
-                            aria-label="Refresh technicians"
-                            className="flex h-10 w-10
-                                items-center justify-center
-                                rounded-lg border
-                                border-zinc-200
-                                text-zinc-500
-                                hover:bg-indigo-50
-                                hover:text-indigo-600
-                                disabled:opacity-50"
-                        >
-
-                            <RefreshCw
-                                size={17}
-                                className={
-                                    loading
-                                        ? "animate-spin"
-                                        : ""
-                                }
-                            />
-
-                        </button>
-
-                    </div>
-
-                </div>
-
-                {/* Error or table */}
-
-                {loadError ? (
-
-                    <div className="flex flex-col
-                        items-center justify-center
-                        gap-3 border-t border-zinc-200
-                        px-6 py-16 text-center">
-
-                        <AlertCircle
-                            size={30}
-                            className="text-red-500"
-                        />
-
-                        <p className="font-medium
-                            text-zinc-800">
-
-                            Unable to load technicians
-
-                        </p>
-
-                        <p className="text-sm
-                            text-zinc-500">
-
-                            {loadError}
-
-                        </p>
-
-                        <button
-                            onClick={fetchTechnicians}
-                            className="rounded-lg
-                                bg-indigo-50 px-4 py-2
-                                text-sm font-medium
-                                text-indigo-700
-                                hover:bg-indigo-100"
-                        >
-
-                            Try again
-
-                        </button>
-
-                    </div>
-
-                ) : (
-
-                    <TechnicianTable
-                        technicians={filteredTechnicians}
-                        loading={loading}
-                        onEdit={handleEdit}
-                        onToggleStatus={handleToggleStatus}
-                        statusUpdating={statusUpdating}
-                    />
-
-                )}
-
-                {/* Table footer */}
-
-                <div className="border-t
-                    border-zinc-200 px-6 py-4">
-
-                    <p className="text-xs text-zinc-500">
-
-                        {loading || loadError
-
-                            ? "Technician list"
-
-                            : `Showing ${filteredTechnicians.length} of ${totalTechnicians} technicians`
-
-                        }
-
-                    </p>
-
-                </div>
-
-            </section>
-
-            {/* Add / Edit modal */}
-
-            {showForm && (
-
-                <TechnicianForm
-                    technician={editingTechnician}
-                    onClose={handleCloseForm}
-                    onSubmit={handleSave}
-                    saving={saving}
-                />
-
-            )}
+          </p>
 
         </div>
 
-    );
+        <div className="flex items-center gap-2">
 
+          <button
+            type="button"
+            onClick={fetchTechnicians}
+            disabled={loading}
+            className="inline-flex h-9 items-center
+              gap-1.5 rounded-md border
+              border-zinc-200 bg-white px-3
+              text-[12px] font-medium text-zinc-600
+              hover:bg-zinc-50 disabled:opacity-50"
+          >
+
+            <RefreshCw
+              size={14}
+              className={loading ? "animate-spin" : ""}
+            />
+
+            Refresh
+
+          </button>
+
+          <button
+            type="button"
+            onClick={handleAdd}
+            className="inline-flex h-9 items-center
+              gap-1.5 rounded-md bg-[#4338CA]
+              px-3.5 text-[12px] font-medium
+              text-white hover:bg-[#3730A3]"
+          >
+
+            <UserPlus size={16} />
+
+            Add Technician
+
+          </button>
+
+        </div>
+
+      </div>
+
+      {/* Statistics */}
+
+      <div className="grid grid-cols-1
+        gap-3 sm:grid-cols-3">
+
+        {statistics.map((stat) => {
+
+          const Icon = stat.icon;
+
+          return (
+            <div
+              key={stat.title}
+              className="flex items-center
+                justify-between rounded-lg border
+                border-zinc-200 bg-white px-4 py-3"
+            >
+
+              <div>
+
+                <p className="text-[12px] font-medium
+                  text-zinc-500">
+
+                  {stat.title}
+
+                </p>
+
+                <p className="mt-1 text-[25px]
+                  font-semibold leading-tight
+                  text-zinc-900 tabular-nums">
+
+                  {loading || error ? "—" : stat.value}
+
+                </p>
+
+              </div>
+
+              <div
+                style={{
+                  backgroundColor: stat.background,
+                  color: stat.color
+                }}
+                className="flex h-9 w-9 shrink-0
+                  items-center justify-center rounded-md"
+              >
+
+                <Icon size={19} strokeWidth={1.8} />
+
+              </div>
+
+            </div>
+          );
+        })}
+
+      </div>
+
+      {/* Technician management */}
+
+      <section className="overflow-hidden rounded-lg
+        border border-zinc-200 bg-white">
+
+        {/* Search and filters */}
+
+        <div className="flex flex-wrap items-center
+          gap-2 border-b border-zinc-200 p-3">
+
+          <div className="relative min-w-[180px] flex-1">
+
+            <Search
+              size={15}
+              className="absolute left-3 top-1/2
+                -translate-y-1/2 text-zinc-400"
+            />
+
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search technicians"
+              placeholder="Search name, email or expertise..."
+              className="h-9 w-full rounded-md
+                border border-zinc-200 pl-9 pr-3
+                text-[12px] outline-none
+                focus:border-indigo-500
+                focus:ring-2 focus:ring-indigo-100"
+            />
+
+          </div>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter by status"
+            className="h-9 rounded-md border
+              border-zinc-200 bg-white px-3
+              text-[12px] text-zinc-600 outline-none"
+          >
+
+            <option value="All">All Status</option>
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+
+          </select>
+
+          <select
+            value={expertiseFilter}
+            onChange={(e) => setExpertiseFilter(e.target.value)}
+            aria-label="Filter by expertise"
+            className="h-9 rounded-md border
+              border-zinc-200 bg-white px-3
+              text-[12px] text-zinc-600 outline-none"
+          >
+
+            <option value="All">All Expertise</option>
+
+            {TICKET_CATEGORIES.map((category) => (
+
+              <option key={category} value={category}>
+                {category}
+              </option>
+
+            ))}
+
+          </select>
+
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="px-2 text-[12px] font-medium
+              text-indigo-600 hover:underline"
+          >
+            Clear
+          </button>
+
+          {!loading && !error && (
+
+            <span className="text-[11px] text-zinc-500">
+
+              {filteredTechnicians.length} of {technicians.length}
+
+            </span>
+
+          )}
+
+        </div>
+
+        {/* Table */}
+
+        {error ? (
+
+          <div className="flex flex-col items-center
+            gap-2 py-12">
+
+            <AlertCircle
+              size={25}
+              className="text-red-500"
+            />
+
+            <p className="text-[13px] text-zinc-600">
+              {error}
+            </p>
+
+            <button
+              type="button"
+              onClick={fetchTechnicians}
+              className="text-[12px] font-medium
+                text-indigo-600 hover:underline"
+            >
+              Try again
+            </button>
+
+          </div>
+
+        ) : (
+
+          <TechnicianTable
+            technicians={filteredTechnicians}
+            loading={loading}
+            onEdit={handleEdit}
+            onToggleStatus={handleToggleStatus}
+            statusUpdating={statusUpdating}
+          />
+
+        )}
+
+      </section>
+
+      {/* Add / Edit modal */}
+
+      {formOpen && (
+
+        <TechnicianForm
+          technician={selectedTechnician}
+          onClose={handleClose}
+          onSubmit={handleSave}
+          saving={saving}
+        />
+
+      )}
+
+    </div>
+  );
 };
 
 export default Technicians;
